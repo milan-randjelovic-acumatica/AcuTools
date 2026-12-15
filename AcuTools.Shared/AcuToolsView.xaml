@@ -233,6 +233,7 @@
                                 <DataGrid.ContextMenu>
                                     <ContextMenu>
                                         <MenuItem Header="Open in Browser" Click="OpenInBrowserMenuItem_Click"/>
+                                        <MenuItem Header="Open in Explorer" Click="OpenInExplorerMenuItem_Click"/>
                                         <Separator/>
                                         <MenuItem Header="Reset Password" InputGestureText="Ctrl+R" Click="ResetPasswordMenuItem_Click"/>
                                         <MenuItem Header="Enable Legacy UI"        InputGestureText="Ctrl+L" Click="EnableLegacyUIMenuItem_Click"/>

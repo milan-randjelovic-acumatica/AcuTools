@@ -1388,6 +1388,12 @@ namespace AcuTools.Shared
                 AcuManager.IISManager.OpenInBrowser(app.InstanceUrl);
         }
 
+        private void OpenInExplorerMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            foreach (var app in dataGrid.SelectedItems.OfType<IISApp>().ToList())
+                AcuManager.FileSystemManager.OpenInExplorer(app.Path);
+        }
+
         private void ResetPasswordMenuItem_Click(object sender, RoutedEventArgs e)
         {
             ResetPassword();
