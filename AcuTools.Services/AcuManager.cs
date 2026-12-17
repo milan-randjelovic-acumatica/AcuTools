@@ -1,10 +1,7 @@
 using AcuTools.Models;
 using AcuTools.Services.Azure;
 using AcuTools.Services.Common;
-using AcuTools.Services.Database;
-using AcuTools.Services.FileSystem;
 using AcuTools.Services.IIS;
-using AcuTools.Services.Registry;
 
 namespace AcuTools.Services
 {
@@ -14,30 +11,13 @@ namespace AcuTools.Services
         private IEnumerable<IISApp> _apps = new List<IISApp>();
         public CleanupParameters CleanupParameters { get; set; } = new CleanupParameters();
         public FilterParameters FilterParameters { get; set; } = new FilterParameters();
-        public WebConfigManager WebConfigManager { get; private set; }
-        public IISManager IISManager { get; private set; }
-        public DatabaseManager DatabaseManager { get; private set; }
-        public FileSystemManager FileSystemManager { get; private set; }
-        public RegistryManager RegistryManager { get; private set; }
-        public AzureDevOpsManager AzureDevOpsManager { get; private set; }
-        public AzureDevOpsParameters AzureDevOpsParameters { get; set; } = new AzureDevOpsParameters();
 
-        public AcuManager(IProgress<string> progressHandler)
+        /// <summary>
+        /// Creates a manager that scans and cleans up with <paramref name="cleanupServices"/>, in the given order.
+        /// </summary>
+        public AcuManager(IEnumerable<ICleanupService> cleanupServices)
         {
-            IISManager = new IISManager(progressHandler);
-            DatabaseManager = new DatabaseManager(progressHandler);
-            FileSystemManager = new FileSystemManager(progressHandler);
-            RegistryManager = new RegistryManager(progressHandler);
-            AzureDevOpsManager = new AzureDevOpsManager(progressHandler);
-            _cleanupServices = new List<ICleanupService>()
-            {
-                IISManager,
-                FileSystemManager,
-                DatabaseManager,
-                RegistryManager,
-            };
-
-            WebConfigManager = new WebConfigManager(progressHandler);
+            _cleanupServices = cleanupServices.ToList();
         }
 
         public IAppsCollection GetAllInstances()

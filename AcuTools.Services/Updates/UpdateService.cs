@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Text.RegularExpressions;
+using AcuTools.Services.FileSystem;
 using AcuTools.Services.Http;
 
 namespace AcuTools.Services.Updates
@@ -16,6 +17,10 @@ namespace AcuTools.Services.Updates
         private const string NewFileSuffix = ".new";
         private const string OldFileSuffix = ".old";
 
+        /// <summary>
+        /// Compares the latest release tag with <paramref name="currentVersion"/> and reports whether an update is available.
+        /// The status says when the latest tag cannot be determined or when either version cannot be parsed for comparison.
+        /// </summary>
         public async Task<UpdateCheckResult> CheckForUpdatesAsync(string? currentVersion, CancellationToken cancellationToken = default)
         {
             var latestTag = await GetLatestTagAsync(cancellationToken).ConfigureAwait(false);
@@ -29,7 +34,10 @@ namespace AcuTools.Services.Updates
             return new UpdateCheckResult(status, latestTag, currentVersion);
         }
 
-        // The releases/latest page redirects to releases/tag/<tag>; reading the redirect avoids the rate-limited REST API.
+        /// <summary>
+        /// Gets the tag of the latest GitHub release, or null when it cannot be determined.
+        /// The releases/latest page redirects to releases/tag/&lt;tag&gt;; reading the redirect avoids the rate-limited REST API.
+        /// </summary>
         public async Task<string?> GetLatestTagAsync(CancellationToken cancellationToken)
         {
             Uri? location;
@@ -67,7 +75,7 @@ namespace AcuTools.Services.Updates
                 await DownloadAssetAsync(tag, AssetName, newPath, progress, cancellationToken).ConfigureAwait(false);
 
                 progress?.Report("Installing update...");
-                if (!LooksLikeExecutable(newPath))
+                if (!FileSystemUtils.LooksLikeExecutable(newPath))
                     throw new InvalidDataException($"The downloaded file is not a valid executable ({assetUrl}).");
 
                 if (File.Exists(oldPath))
@@ -86,7 +94,7 @@ namespace AcuTools.Services.Updates
             }
             finally
             {
-                TryDelete(newPath);
+                await FileSystemUtils.DeleteFileAsync(newPath);
             }
         }
 
@@ -103,7 +111,7 @@ namespace AcuTools.Services.Updates
             }
             catch
             {
-                TryDelete(path);
+                await FileSystemUtils.DeleteFileAsync(path);
                 throw;
             }
 
@@ -111,9 +119,11 @@ namespace AcuTools.Services.Updates
         }
 
         /// <summary>Opens a downloaded .vsix with the Visual Studio extension installer, which asks to close Visual Studio.</summary>
-        public void StartVsixInstaller(string vsixPath)
-            => Process.Start(new ProcessStartInfo(vsixPath) { UseShellExecute = true });
+        public void StartVsixInstaller(string vsixPath) => Process.Start(new ProcessStartInfo(vsixPath) { UseShellExecute = true });
 
+        /// <summary>
+        /// Downloads the named asset of the release <paramref name="tag"/> to <paramref name="destinationPath"/>, overwriting it, and reports the download progress.
+        /// </summary>
         private async Task DownloadAssetAsync(string tag, string assetName, string destinationPath, IProgress<string>? progress, CancellationToken cancellationToken)
         {
             var assetUrl = $"{ReleasesPageUrl}download/{Uri.EscapeDataString(tag)}/{assetName}";
@@ -167,27 +177,12 @@ namespace AcuTools.Services.Updates
         }
 
         /// <summary>Removes the previous version left behind by an earlier update. Safe to call on every startup.</summary>
-        public void CleanupPreviousVersion(string targetPath) => TryDelete(targetPath + OldFileSuffix);
+        public async Task CleanupPreviousVersion(string targetPath) => await FileSystemUtils.DeleteFileAsync(targetPath + OldFileSuffix);
 
-        private static bool LooksLikeExecutable(string path)
-        {
-            using var stream = File.OpenRead(path);
-            return stream.Length > 2 && stream.ReadByte() == 'M' && stream.ReadByte() == 'Z';
-        }
-
-        private static void TryDelete(string path)
-        {
-            try
-            {
-                if (File.Exists(path))
-                    File.Delete(path);
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                // Still in use (the previous version may still be shutting down); it is removed on a later startup.
-            }
-        }
-
+        /// <summary>
+        /// Extracts the first dotted number (up to four parts) from <paramref name="text"/>, such as a release tag like "v1.2.3", as a <see cref="Version"/>.
+        /// Returns false when the text contains no version.
+        /// </summary>
         public bool TryParseVersion(string? text, out Version version)
         {
             version = new Version();

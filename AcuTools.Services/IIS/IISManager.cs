@@ -9,15 +9,24 @@ namespace AcuTools.Services.IIS
         private const string TemporaryAspFiles = "TemporaryAspFiles";
         private readonly IProgress<string>? _progressHandler;
 
+        /// <summary>
+        /// Creates a manager that does not report progress.
+        /// </summary>
         public IISManager()
         {
         }
 
+        /// <summary>
+        /// Creates a manager that reports the progress of its operations to <paramref name="progressHandler"/>.
+        /// </summary>
         public IISManager(IProgress<string>? progressHandler)
         {
             _progressHandler = progressHandler;
         }
 
+        /// <summary>
+        /// Stops the IIS service (W3SVC) if it is running and waits up to 30 seconds for it to stop.
+        /// </summary>
         public void Stop()
         {
             _progressHandler?.Report("Stopping IIS...");
@@ -33,6 +42,9 @@ namespace AcuTools.Services.IIS
             _progressHandler?.Report("IIS stopped.");
         }
 
+        /// <summary>
+        /// Starts the IIS service (W3SVC) if it is stopped and waits up to 30 seconds for it to run.
+        /// </summary>
         public void Start()
         {
             _progressHandler?.Report("Starting IIS...");
@@ -47,6 +59,10 @@ namespace AcuTools.Services.IIS
             _progressHandler?.Report("IIS started.");
         }
 
+        /// <summary>
+        /// Lists the Acumatica instances hosted in IIS, one per distinct physical path. The root application, applications whose parent folder does not exist
+        /// and applications whose parent folder contains the Pure solution are skipped.
+        /// </summary>
         public IEnumerable<IISApp> GetAllApps()
         {
             var result = new List<IISApp>();
@@ -98,11 +114,18 @@ namespace AcuTools.Services.IIS
             return result.GroupBy(app => app.Path).Select(g => g.First());
         }
 
+        /// <summary>
+        /// Gets the IIS applications that can be cleaned up, which are all the applications returned by <see cref="GetAllApps"/>.
+        /// </summary>
         public IEnumerable<IISApp> GetAppsForCleanup(CleanupParameters cleanupParameters)
         {
             return GetAllApps();
         }
 
+        /// <summary>
+        /// Removes the IIS applications of the apps in <paramref name="cleanupParameters"/> from every site. IIS is stopped while the changes are made and started again afterwards.
+        /// Does nothing unless IIS app cleanup is enabled.
+        /// </summary>
         public void Cleanup(CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
         {
             if (!cleanupParameters.CleanupIISApps)
@@ -132,6 +155,9 @@ namespace AcuTools.Services.IIS
             Start();
         }
 
+        /// <summary>
+        /// Finds the applications of the site whose normalized path equals the instance name of one of <paramref name="iisApps"/>. Apps without an instance name are ignored.
+        /// </summary>
         public List<Application> FindAppsToRemove(Site site, IEnumerable<IISApp> iisApps)
         {
             var appsToRemove = new List<Microsoft.Web.Administration.Application>();
@@ -153,6 +179,9 @@ namespace AcuTools.Services.IIS
             return appsToRemove;
         }
 
+        /// <summary>
+        /// Opens the URL in the default browser. A failure is reported to the progress handler instead of being thrown.
+        /// </summary>
         public void OpenInBrowser(string url)
         {
             try

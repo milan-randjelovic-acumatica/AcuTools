@@ -11,11 +11,17 @@ namespace AcuTools.Services.Registry
         private readonly string _path = @"SOFTWARE\ACUMATICA ERP";
         private readonly IProgress<string>? _progressHandler;
 
+        /// <summary>
+        /// Creates a manager that reports the progress of its operations to <paramref name="progressHandler"/>.
+        /// </summary>
         public RegistryManager(IProgress<string> progressHandler)
         {
             _progressHandler = progressHandler;
         }
 
+        /// <summary>
+        /// Win32 call that retrieves information about a registry key; only the last write time is requested here.
+        /// </summary>
         [DllImport("advapi32.dll", CharSet = CharSet.Auto)]
         private static extern int RegQueryInfoKey(
             SafeHandle hKey,
@@ -31,6 +37,9 @@ namespace AcuTools.Services.Registry
             IntPtr lpcbSecurityDescriptor,
             out long lpftLastWriteTime);
 
+        /// <summary>
+        /// Gets the time the registry key was last written, in local time. Returns <see cref="DateTime.MinValue"/> when it cannot be read.
+        /// </summary>
         private static DateTime GetSubKeyLastWriteTime(RegistryKey key)
         {
             int result = RegQueryInfoKey(
@@ -46,6 +55,10 @@ namespace AcuTools.Services.Registry
                 : DateTime.MinValue;
         }
 
+        /// <summary>
+        /// Lists the Acumatica instances registered under HKEY_LOCAL_MACHINE\SOFTWARE\ACUMATICA ERP, using the last write time of each key as the installation date.
+        /// Only the instance name, registry path and date of the returned apps are filled in.
+        /// </summary>
         public IEnumerable<IISApp> GetAllApps()
         {
             var result = new List<IISApp>();
@@ -80,6 +93,10 @@ namespace AcuTools.Services.Registry
             return result;
         }
 
+        /// <summary>
+        /// Lists the registry entries as cleanup candidates. An entry matching the instance name of an app in <paramref name="cleanupParameters"/>
+        /// updates and reuses that app; any other entry is returned as a new inactive app.
+        /// </summary>
         public IEnumerable<IISApp> GetAppsForCleanup(CleanupParameters cleanupParameters)
         {
             var result = new List<IISApp>();
@@ -116,6 +133,10 @@ namespace AcuTools.Services.Registry
             return result;
         }
 
+        /// <summary>
+        /// Deletes the registry key of every app in <paramref name="cleanupParameters"/> that has a registry path.
+        /// Does nothing unless registry cleanup is enabled.
+        /// </summary>
         public void Cleanup(CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
         {
             if (!cleanupParameters.CleanupRegistry)
@@ -140,6 +161,10 @@ namespace AcuTools.Services.Registry
             }
         }
 
+        /// <summary>
+        /// Opens Registry Editor with the key at <paramref name="registryPath"/> (relative to HKEY_LOCAL_MACHINE) selected.
+        /// Problems are reported to the progress handler instead of being thrown.
+        /// </summary>
         public void OpenInRegedit(string registryPath)
         {
             try

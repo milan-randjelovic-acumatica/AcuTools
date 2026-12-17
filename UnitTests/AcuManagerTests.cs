@@ -12,14 +12,7 @@ namespace UnitTests
 
         private static AcuManager CreateManager(params ICleanupService[] services)
         {
-            var manager = new AcuManager(new ListProgress());
-            if (services.Length > 0)
-            {
-                // Real services hit IIS, SQL Server and the registry, so swap them for fakes.
-                typeof(AcuManager)
-                    .GetProperty("_cleanupServices", BindingFlags.Instance | BindingFlags.NonPublic)!
-                    .SetValue(manager, services.ToList());
-            }
+            var manager = new AcuManager(services);
 
             manager.FilterParameters.CutoffDate = Cutoff;
             return manager;
@@ -46,15 +39,10 @@ namespace UnitTests
         private static List<string> Names(IAppsCollection collection) => collection.ToList().Select(a => a.InstanceName).ToList();
 
         [TestMethod]
-        public void Constructor_CreatesAllManagersAndDefaultParameters()
+        public void Constructor_CreatesDefaultParameters()
         {
-            var manager = new AcuManager(new ListProgress());
+            var manager = new AcuManager(Array.Empty<ICleanupService>());
 
-            Assert.IsNotNull(manager.IISManager);
-            Assert.IsNotNull(manager.DatabaseManager);
-            Assert.IsNotNull(manager.FileSystemManager);
-            Assert.IsNotNull(manager.RegistryManager);
-            Assert.IsNotNull(manager.WebConfigManager);
             Assert.IsNotNull(manager.CleanupParameters);
             Assert.IsNotNull(manager.FilterParameters);
             Assert.IsEmpty(manager.ToList());

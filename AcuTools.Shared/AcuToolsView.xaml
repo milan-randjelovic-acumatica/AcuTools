@@ -289,7 +289,7 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTemplateColumn Header="Status" Width="80" SortMemberPath="Status">
+                                    <DataGridTemplateColumn Header="Status" Width="100" SortMemberPath="Status">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Grid>
@@ -298,14 +298,24 @@
                                                         <ColumnDefinition Width="*"/>
                                                     </Grid.ColumnDefinitions>
                                                     <TextBlock Grid.Column="1" Text="{Binding Status}" Style="{StaticResource CellTextStyle}"/>
-                                                    <Image Grid.Column="0" Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/warning.png"
-                                                   Visibility="{Binding Active, Converter={StaticResource InverseBooleanToVisibilityConverter}}"/>
+                                                    <Image Grid.Column="0">
+                                                        <Image.Style>
+                                                            <Style TargetType="{x:Type Image}" BasedOn="{StaticResource CellIconStyle}">
+                                                                <Setter Property="Source" Value="/AcuTools.Shared;component/Images/inactive.png"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Active}" Value="True">
+                                                                        <Setter Property="Source" Value="/AcuTools.Shared;component/Images/active.png"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Image.Style>
+                                                    </Image>
                                                 </Grid>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="Installed On" Binding="{Binding InstalledOn, StringFormat=\{0:d\}}" Width="95" IsReadOnly="True" ElementStyle="{StaticResource CellTextStyle}"/>
                                     <DataGridTextColumn Header="Version" Binding="{Binding DatabaseVersion}" SortMemberPath="DatabaseVersion" Width="110" IsReadOnly="True" ElementStyle="{StaticResource CellTextStyle}"/>
+                                    <DataGridTextColumn Header="Installed On" Binding="{Binding InstalledOn, StringFormat=\{0:d\}}" Width="125" IsReadOnly="True" ElementStyle="{StaticResource CellTextStyle}"/>
                                     <DataGridTemplateColumn x:Name="removeInstanceColumn" Header="" Width="95" CanUserSort="False" CanUserResize="False">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>

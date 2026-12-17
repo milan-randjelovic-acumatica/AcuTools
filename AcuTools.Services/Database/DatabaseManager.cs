@@ -13,15 +13,25 @@ namespace AcuTools.Services.Database
 
         private readonly IProgress<string>? _progressHandler;
 
+        /// <summary>
+        /// Creates a manager that does not report progress.
+        /// </summary>
         public DatabaseManager()
         {
         }
 
+        /// <summary>
+        /// Creates a manager that reports the progress of its operations to <paramref name="progressHandler"/>.
+        /// </summary>
         public DatabaseManager(IProgress<string> progressHandler)
         {
             _progressHandler = progressHandler;
         }
 
+        /// <summary>
+        /// Lists the databases of every configured SQL Server instance (LocalDB and localhost) together with their creation date and Acumatica version.
+        /// Only the database related properties of the returned apps are filled in.
+        /// </summary>
         public IEnumerable<IISApp> GetAllApps()
         {
             var result = new List<IISApp>();
@@ -68,6 +78,9 @@ namespace AcuTools.Services.Database
             return result;
         }
 
+        /// <summary>
+        /// Reads the Acumatica version stored in the Version table of the database. Returns null when the table cannot be read, e.g. for non Acumatica databases.
+        /// </summary>
         private string? GetDatabaseVersion(string connectionString, string databaseName)
         {
             try
@@ -86,6 +99,10 @@ namespace AcuTools.Services.Database
             }
         }
 
+        /// <summary>
+        /// Lists the non standard databases as cleanup candidates. A database matching the instance name of an app in <paramref name="cleanupParameters"/>
+        /// updates and reuses that app; any other database is returned as a new app named after the database.
+        /// </summary>
         public IEnumerable<IISApp> GetAppsForCleanup(CleanupParameters cleanupParameters)
         {
             var result = new List<IISApp>();
@@ -129,6 +146,10 @@ namespace AcuTools.Services.Database
             return result;
         }
 
+        /// <summary>
+        /// Drops the database of every app in <paramref name="cleanupParameters"/> that has one, disconnecting other users first.
+        /// Does nothing unless database cleanup is enabled.
+        /// </summary>
         public void Cleanup(CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
         {
             if (!cleanupParameters.CleanupDatabases)
@@ -156,6 +177,10 @@ namespace AcuTools.Services.Database
             }
         }
 
+        /// <summary>
+        /// Resets the password of the users in the database of every app in <paramref name="cleanupParameters"/> to <paramref name="newPassword"/>,
+        /// relaxes the password policy, unlocks the accounts and deactivates scheduled automation and push notification hooks.
+        /// </summary>
         public void ResetPassword(CleanupParameters cleanupParameters, string newPassword = "123")
         {
             int i = 1;

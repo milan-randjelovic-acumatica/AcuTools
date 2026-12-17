@@ -1,3 +1,4 @@
+using AcuTools.Services.FileSystem;
 using AcuTools.Services.Http;
 using Azure.Core;
 using Azure.Identity;
@@ -10,41 +11,38 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Net.Http;
 using System.Net.Http.Headers;
-
+using System.Web;
 
 namespace AcuTools.Services.Azure
 {
-    public enum PackageDownloadResult
-    {
-        Succeeded,
-        Canceled,
-        Failed,
-        Corrupted,
-    }
-
-    public enum PackageInstallResult
-    {
-        Started,
-        Canceled,
-        InstallerNotFound,
-        Failed,
-    }
-
     public class AzureDevOpsManager
     {
         private readonly IProgress<string>? _progressHandler;
         private AzureCliCredential? _azureCliCredential;
-        private readonly AzureCliInstaller _azureCliInstaller = new AzureCliInstaller();
+        private readonly AzureCliInstaller _azureCliInstaller;
+
+        /// <summary>
+        /// Asked before Azure CLI is installed; returning false cancels the operation.
+        /// </summary>
         public Func<bool>? ConfirmCliInstall { get; set; }
+        public AzureDevOpsParameters AzureDevOpsParameters { get; set; } = new AzureDevOpsParameters();
+
 
         public AzureDevOpsManager(IProgress<string> progressHandler)
         {
             _progressHandler = progressHandler;
+            _azureCliInstaller = new AzureCliInstaller(_progressHandler);
         }
 
+        /// <summary>
+        /// Makes sure Azure CLI is installed, installing it after <see cref="ConfirmCliInstall"/> approves.
+        /// </summary>
         public Task EnsureAzureCliInstalledAsync(CancellationToken cancellationToken = default)
             => _azureCliInstaller.EnsureInstalledAsync(_progressHandler, ConfirmCliInstall, cancellationToken);
 
+        /// <summary>
+        /// Makes sure Azure CLI is installed and can issue a token for Azure DevOps, signing in when it cannot.
+        /// </summary>
         public async Task EnsureAzureCliAuthenticatedAsync(AzureDevOpsParameters parameters, CancellationToken cancellationToken = default)
         {
             await EnsureAzureCliInstalledAsync(cancellationToken);
@@ -110,6 +108,9 @@ namespace AcuTools.Services.Azure
             return result;
         }
 
+        /// <summary>
+        /// Lists the builds of the packaging build definition for the configured branch.
+        /// </summary>
         public async Task<List<Build>> GetBuildsAsync(AzureDevOpsParameters parameters)
         {
             var buildClient = await GetClientAsync<BuildHttpClient>(parameters);
@@ -194,6 +195,9 @@ namespace AcuTools.Services.Azure
             }
         }
 
+        /// <summary>
+        /// Downloads the artifact of the build to the output folder as a zip file and validates it. A corrupted or canceled download is removed.
+        /// </summary>
         public async Task<PackageDownloadResult> DownloadPackageAsync(AzureDevOpsParameters parameters, Build build, CancellationToken cancellationToken = default)
         {
             string? outputFilePath = null;
@@ -212,7 +216,7 @@ namespace AcuTools.Services.Azure
                     throw new InvalidOperationException($"Artifact '{parameters.ArtifactName}' has no download URL.");
                 }
 
-                outputFilePath = ResolveOutputFilePath(parameters, build);
+                outputFilePath = FileSystemUtils.GetZipFilePath(parameters.OutputFilePath, build.BuildNumber);
 
                 using (var request = new HttpRequestMessage(HttpMethod.Get, downloadUrl))
                 {
@@ -258,10 +262,10 @@ namespace AcuTools.Services.Azure
                 }
 
                 _progressHandler?.Report("Validating the downloaded package...");
-                var validationError = await Task.Run(() => ValidateZip(outputFilePath, cancellationToken), cancellationToken);
+                var validationError = await FileSystemUtils.ValidateZipAsync(outputFilePath, cancellationToken);
                 if (validationError != null)
                 {
-                    DeletePartialFile(outputFilePath);
+                    await FileSystemUtils.DeleteFileAsync(outputFilePath);
                     _progressHandler?.Report($"The downloaded package is corrupted and was removed: {validationError}");
                     return PackageDownloadResult.Corrupted;
                 }
@@ -271,7 +275,7 @@ namespace AcuTools.Services.Azure
             }
             catch (Exception) when (cancellationToken.IsCancellationRequested)
             {
-                DeletePartialFile(outputFilePath);
+                await FileSystemUtils.DeleteFileAsync(outputFilePath);
                 _progressHandler?.Report("Download canceled.");
                 return PackageDownloadResult.Canceled;
             }
@@ -283,31 +287,23 @@ namespace AcuTools.Services.Azure
         }
 
         /// <summary>
-        /// The folder the package is extracted to: a folder named after the zip file next to it.
+        /// Deletes the downloaded package of the build together with the folder it was extracted to. Returns false when the removal throws an I/O or access error.
         /// </summary>
-        public static string GetExtractFolderPath(string packageFilePath)
-            => Path.Combine(Path.GetDirectoryName(packageFilePath)!, Path.GetFileNameWithoutExtension(packageFilePath));
-
-        /// <summary>
-        /// Deletes the downloaded package together with the folder it was extracted to. Returns true when everything was removed.
-        /// </summary>
-        public bool RemovePackage(string packageFilePath)
+        public async Task<bool> RemovePackageAsync(AzureDevOpsParameters parameters, Build build)
         {
             try
             {
-                var extractPath = GetExtractFolderPath(packageFilePath);
-                foreach (var folder in new[] { extractPath, extractPath + ".extracting" })
-                {
-                    if (Directory.Exists(folder))
-                    {
-                        Directory.Delete(folder, true);
-                    }
-                }
+                var packageFilePath = FileSystemUtils.GetZipFilePath(parameters.OutputFilePath, build.BuildNumber);
+                
+                _progressHandler?.Report($"Removing package: {packageFilePath}");
+                await FileSystemUtils.DeleteFileAsync(packageFilePath);
+                _progressHandler?.Report($"Package removed: {packageFilePath}");
 
-                if (File.Exists(packageFilePath))
-                {
-                    File.Delete(packageFilePath);
-                }
+                var extractPath = FileSystemUtils.GetExtractedFolderPath(parameters.OutputFilePath, build.BuildNumber);
+                _progressHandler?.Report($"Removing extracted folder: {extractPath}");
+                await FileSystemUtils.DeleteDirectoryAsync(extractPath);
+                _progressHandler?.Report($"Extracted folder removed: {extractPath}");
+
 
                 _progressHandler?.Report($"Package removed: {packageFilePath}");
                 return true;
@@ -324,57 +320,38 @@ namespace AcuTools.Services.Azure
         /// unless <paramref name="reuseExtracted"/> is set and that folder already contains an installer, in which case it is used as is.
         /// The installer is not waited for; it is started through the shell so that it can ask for elevation.
         /// </summary>
-        public async Task<PackageInstallResult> InstallPackageAsync(string packageFilePath, bool reuseExtracted = false, CancellationToken cancellationToken = default)
+        public async Task<PackageInstallResult> InstallPackageAsync(AzureDevOpsParameters parameters, Build build, bool reuseExtracted = false, CancellationToken cancellationToken = default)
         {
             try
             {
-                var extractPath = GetExtractFolderPath(packageFilePath);
+                string packageFilePath = FileSystemUtils.GetZipFilePath(parameters.OutputFilePath, build.BuildNumber);
+                var extractPath = FileSystemUtils.GetExtractedFolderPath(parameters.OutputFilePath, build.BuildNumber);
 
-                var installerPath = reuseExtracted && Directory.Exists(extractPath) ? FindInstaller(extractPath) : null;
-                if (installerPath != null)
+                var installerPath = reuseExtracted && Directory.Exists(extractPath) ? FileSystemUtils.GetInstallerFilePath(extractPath) : null;
+                if (installerPath == null)
                 {
-                    _progressHandler?.Report($"Using the already extracted package in {extractPath}");
-                }
-                else
-                {
-                    _progressHandler?.Report("Extracting the package...");
-                    await Task.Run(() =>
+                    _progressHandler?.Report($"Extracting the package {build.BuildNumber}...");
+                    var extractResult = await ExtractPackageAsync(parameters, build, cancellationToken);
+                    switch (extractResult)
                     {
-                        if (Directory.Exists(extractPath))
-                        {
-                            Directory.Delete(extractPath, true);
-                        }
+                        case PackageExtractResult.Canceled:
+                            _progressHandler?.Report("Installation canceled.");
+                            return PackageInstallResult.Canceled;
+                        case PackageExtractResult.Corrupted:
+                        case PackageExtractResult.Failed:
+                            return PackageInstallResult.Failed;
+                    }
 
-                        try
-                        {
-                            ZipFile.ExtractToDirectory(packageFilePath, extractPath);
-                        }
-                        catch
-                        {
-                            // Don't leave a partial extraction behind that could later be mistaken for a complete one.
-                            try
-                            {
-                                if (Directory.Exists(extractPath))
-                                {
-                                    Directory.Delete(extractPath, true);
-                                }
-                            }
-                            catch
-                            {
-                            }
-
-                            throw;
-                        }
-                    }, cancellationToken);
-
-                    installerPath = FindInstaller(extractPath);
+                    installerPath = FileSystemUtils.GetInstallerFilePath(extractPath);
                 }
 
                 if (installerPath == null)
                 {
-                    _progressHandler?.Report($"Installer not found.");
+                    _progressHandler?.Report($"Installer not found for package {build.BuildNumber}.");
                     return PackageInstallResult.InstallerNotFound;
                 }
+
+                _progressHandler?.Report($"Installer started for package {build.BuildNumber}.");
 
                 System.Diagnostics.Process.Start(new ProcessStartInfo(installerPath)
                 {
@@ -391,127 +368,52 @@ namespace AcuTools.Services.Azure
             }
             catch (Exception exception)
             {
-                _progressHandler?.Report($"Failed to install package: {exception.Message}");
+                _progressHandler?.Report($"Failed to install package {build.BuildNumber}: {exception.Message}");
                 return PackageInstallResult.Failed;
             }
         }
 
-        private static string? FindInstaller(string folder)
-        {
-            var installerPath = Path.Combine(folder, "xRPFlex", "Acumatica ERP", "Data", "ac.exe");
-            return File.Exists(installerPath) ? installerPath : null;
-        }
-
         /// <summary>
-        /// Opens the archive and decompresses every entry. Returns null when the zip is valid, otherwise the reason it is not.
+        /// Extracts the downloaded package of the build into the folder named after it next to the zip file, replacing any previous content.
+        /// A partially extracted folder is removed when the extraction is canceled or fails.
         /// </summary>
-        private static string? ValidateZip(string path, CancellationToken cancellationToken)
+        public async Task<PackageExtractResult> ExtractPackageAsync(AzureDevOpsParameters parameters, Build build, CancellationToken cancellationToken)
         {
+            string packageFilePath = FileSystemUtils.GetZipFilePath(parameters.OutputFilePath, build.BuildNumber);
+            var extractPath = FileSystemUtils.GetExtractedFolderPath(parameters.OutputFilePath, build.BuildNumber);
+
             try
             {
-                using (var archive = ZipFile.OpenRead(path))
+                await Task.Run(async () =>
                 {
-                    if (archive.Entries.Count == 0)
-                    {
-                        return "the archive is empty.";
-                    }
+                   
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await FileSystemUtils.DeleteDirectoryAsync(extractPath);
 
-                    var buffer = new byte[81920];
-                    foreach (var entry in archive.Entries)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        using (var entryStream = entry.Open())
-                        {
-                            long total = 0;
-                            int read;
-                            while ((read = entryStream.Read(buffer, 0, buffer.Length)) > 0)
-                            {
-                                cancellationToken.ThrowIfCancellationRequested();
-                                total += read;
-                            }
+                    ZipFile.ExtractToDirectory(packageFilePath, extractPath);
+                }, cancellationToken);
 
-                            if (total != entry.Length)
-                            {
-                                return $"entry '{entry.FullName}' has an unexpected size.";
-                            }
-                        }
-                    }
-                }
-
-                return null;
+                _progressHandler?.Report($"Package extracted to {extractPath}");
+                return PackageExtractResult.Succeeded;
             }
-            catch (Exception ex) when (ex is InvalidDataException || ex is IOException || ex is NotSupportedException)
+            catch (Exception) when (cancellationToken.IsCancellationRequested)
             {
-                return ex.Message;
+                await FileSystemUtils.DeleteDirectoryAsync(extractPath);
+                _progressHandler?.Report("Extraction canceled.");
+                return PackageExtractResult.Canceled;
             }
-        }
-
-        private void DeletePartialFile(string? path)
-        {
-            try
+            catch (InvalidDataException exception)
             {
-                if (!string.IsNullOrEmpty(path) && File.Exists(path))
-                {
-                    File.Delete(path);
-                }
+                await FileSystemUtils.DeleteDirectoryAsync(extractPath);
+                _progressHandler?.Report($"The package is corrupted and cannot be extracted: {exception.Message}");
+                return PackageExtractResult.Corrupted;
             }
-            catch (IOException)
+            catch (Exception exception)
             {
+                await FileSystemUtils.DeleteDirectoryAsync(extractPath);
+                _progressHandler?.Report($"Failed to extract package: {exception.Message}");
+                return PackageExtractResult.Failed;
             }
-            catch (UnauthorizedAccessException)
-            {
-            }
-        }
-
-        /// <summary>
-        /// Returns the path of the package of the build in the output folder when it has already been downloaded, otherwise null.
-        /// </summary>
-        public string? GetDownloadedPackagePath(AzureDevOpsParameters parameters, Build build)
-            => GetDownloadedPackagePath(parameters.OutputFilePath, build);
-
-        public static string? GetDownloadedPackagePath(string outputFilePath, Build build)
-        {
-            if (string.IsNullOrWhiteSpace(outputFilePath) || string.IsNullOrEmpty(build.BuildNumber))
-            {
-                return null;
-            }
-
-            try
-            {
-                var path = BuildPackagePath(outputFilePath, build);
-                return File.Exists(path) ? path : null;
-            }
-            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException)
-            {
-                return null;
-            }
-        }
-
-        public string GetOutputFilePath(AzureDevOpsParameters parameters, Build build)
-            => BuildPackagePath(parameters.OutputFilePath, build);
-
-        private static string BuildPackagePath(string path, Build build)
-        {
-            if (Directory.Exists(path) || string.IsNullOrEmpty(Path.GetExtension(path)))
-            {
-                var fileName = string.Concat(build.BuildNumber.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-                return Path.Combine(path, $"{fileName}.zip");
-            }
-
-            return path;
-        }
-
-        public string ResolveOutputFilePath(AzureDevOpsParameters parameters, Build build)
-        {
-            var path = GetOutputFilePath(parameters, build);
-
-            var directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            return path;
         }
     }
 }

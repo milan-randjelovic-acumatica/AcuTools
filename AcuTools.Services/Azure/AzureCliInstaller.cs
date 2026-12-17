@@ -6,12 +6,47 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace AcuTools.Services.Azure
 {
-    internal sealed class AzureCliInstaller
+    public sealed class AzureCliInstaller
     {
+        private readonly IProgress<string>? _progressHandler;
+
+        [DllImport("wintrust.dll", ExactSpelling = true, PreserveSig = true)]
+        private static extern int WinVerifyTrust(IntPtr windowHandle, [MarshalAs(UnmanagedType.LPStruct)] Guid actionId, ref WinTrustData trustData);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct WinTrustFileInfo
+        {
+            public uint Size;
+            public IntPtr FilePath;
+            public IntPtr FileHandle;
+            public IntPtr KnownSubject;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct WinTrustData
+        {
+            public uint Size;
+            public IntPtr PolicyCallbackData;
+            public IntPtr SipClientData;
+            public uint UiChoice;
+            public uint RevocationChecks;
+            public uint UnionChoice;
+            public IntPtr FileInfo;
+            public uint StateAction;
+            public IntPtr StateData;
+            public IntPtr UrlReference;
+            public uint ProviderFlags;
+            public uint UiContext;
+        }
         private const string InstallerUrl = "https://aka.ms/installazurecliwindowsx64";
         private const string MicrosoftSubject = "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US";
         private readonly SemaphoreSlim _installLock = new SemaphoreSlim(1, 1);
         private readonly Guid _winTrustActionGenericVerifyV2 = new Guid("00AAC56B-CD44-11D0-8CC2-00C04FC295EE");
+
+        public AzureCliInstaller(IProgress<string> progressHandler)
+        {
+            _progressHandler = progressHandler;
+        }
 
         public async Task EnsureInstalledAsync(IProgress<string>? progress, Func<bool>? confirmInstall, CancellationToken cancellationToken)
         {
@@ -49,7 +84,7 @@ namespace AcuTools.Services.Azure
 
                     //VerifyMicrosoftSignature(installerPath);
                     progress?.Report("Azure CLI is not installed. Approve the Windows installer prompt to continue.");
-                    await InstallPackageAsync(installerPath, cancellationToken);
+                    await InstallPackageAsync(installerPath, progress, cancellationToken);
 
                     var cliDirectory = FindAzureCLIDirectory();
                     if (cliDirectory == null)
@@ -93,7 +128,7 @@ namespace AcuTools.Services.Azure
                 throw new InvalidOperationException($"Azure CLI sign-in failed with exit code {process.ExitCode}.");
         }
 
-        private async Task InstallPackageAsync(string installerPath, CancellationToken cancellationToken)
+        private async Task InstallPackageAsync(string installerPath, IProgress<string>? progress, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var startInfo = new ProcessStartInfo
@@ -105,14 +140,22 @@ namespace AcuTools.Services.Azure
                 WindowStyle = ProcessWindowStyle.Normal
             };
 
+            progress?.Report("Starting the Azure CLI installation...");
             using var process = Process.Start(startInfo)
                 ?? throw new InvalidOperationException("Windows Installer could not be started.");
+
+            progress?.Report("Installing Azure CLI. This may take a few minutes...");
             await WaitForExitAsync(process, CancellationToken.None);
             if (process.ExitCode != 0)
+            {
+                progress?.Report($"Azure CLI installation failed with Windows Installer exit code {process.ExitCode}.");
                 throw new InvalidOperationException($"Azure CLI installation failed with Windows Installer exit code {process.ExitCode}.");
+            }
+
+            progress?.Report("Azure CLI installed successfully.");
         }
 
-        private static async Task WaitForExitAsync(Process process, CancellationToken cancellationToken)
+        private async Task WaitForExitAsync(Process process, CancellationToken cancellationToken)
         {
             var exited = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             process.EnableRaisingEvents = true;
@@ -128,11 +171,11 @@ namespace AcuTools.Services.Azure
 
         private void VerifyMicrosoftSignature(string installerPath)
         {
-            #if NET9_0_OR_GREATER
-                        using var certificate = X509CertificateLoader.LoadCertificateFromFile(installerPath);
-            #else
+#if NET9_0_OR_GREATER
+            using var certificate = X509CertificateLoader.LoadCertificateFromFile(installerPath);
+#else
                         using var certificate = new X509Certificate2(installerPath);
-            #endif
+#endif
             if (!string.Equals(certificate.Subject, MicrosoftSubject, StringComparison.OrdinalIgnoreCase) || !HasValidAuthenticodeSignature(installerPath))
                 throw new InvalidOperationException("The downloaded Azure CLI installer does not have a valid Microsoft signature and will not be run.");
         }
@@ -195,35 +238,6 @@ namespace AcuTools.Services.Azure
             var remainingEntries = currentPath.Split(new[] { Path.PathSeparator }, StringSplitOptions.RemoveEmptyEntries)
                 .Where(entry => !string.Equals(entry.Trim('"'), directory, StringComparison.OrdinalIgnoreCase));
             Environment.SetEnvironmentVariable("PATH", directory + Path.PathSeparator + string.Join(Path.PathSeparator.ToString(), remainingEntries));
-        }
-
-        [DllImport("wintrust.dll", ExactSpelling = true, PreserveSig = true)]
-        private static extern int WinVerifyTrust(IntPtr windowHandle, [MarshalAs(UnmanagedType.LPStruct)] Guid actionId, ref WinTrustData trustData);
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct WinTrustFileInfo
-        {
-            public uint Size;
-            public IntPtr FilePath;
-            public IntPtr FileHandle;
-            public IntPtr KnownSubject;
-        }
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct WinTrustData
-        {
-            public uint Size;
-            public IntPtr PolicyCallbackData;
-            public IntPtr SipClientData;
-            public uint UiChoice;
-            public uint RevocationChecks;
-            public uint UnionChoice;
-            public IntPtr FileInfo;
-            public uint StateAction;
-            public IntPtr StateData;
-            public IntPtr UrlReference;
-            public uint ProviderFlags;
-            public uint UiContext;
         }
     }
 }

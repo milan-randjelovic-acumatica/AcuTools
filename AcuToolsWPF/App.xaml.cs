@@ -9,7 +9,7 @@ namespace AcuToolsWPF
     /// </summary>
     public partial class App : Application
     {
-        protected override void OnStartup(StartupEventArgs e)
+        protected async override void OnStartup(StartupEventArgs e)
         {
             DispatcherUnhandledException += (sender, args) =>
             {
@@ -24,7 +24,10 @@ namespace AcuToolsWPF
 
             // Remove the executable left behind by a previous self-update.
             if (Environment.ProcessPath is { } processPath)
-                new AcuTools.Services.Updates.UpdateService().CleanupPreviousVersion(processPath);
+            {
+                var updateService = new AcuTools.Services.Updates.UpdateService();
+                await updateService.CleanupPreviousVersion(processPath);
+            }
         }
     }
 

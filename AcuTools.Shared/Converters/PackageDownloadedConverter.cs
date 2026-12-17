@@ -1,7 +1,7 @@
-using AcuTools.Services.Azure;
+using AcuTools.Services.FileSystem;
 using Microsoft.TeamFoundation.Build.WebApi;
-using System;
 using System.Globalization;
+using System.IO;
 using System.Windows.Data;
 
 namespace AcuTools.Shared.Converters
@@ -13,8 +13,14 @@ namespace AcuTools.Shared.Converters
     public class PackageDownloadedConverter : IMultiValueConverter
     {
         public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-            => values.Length > 1 && values[0] is Build build && values[1] is string outputPath
-                && AzureDevOpsManager.GetDownloadedPackagePath(outputPath, build) != null;
+        {
+           return values.Length > 1 && values[0] is Build build
+                && values[1] is string outputPath
+                && (
+                    File.Exists(FileSystemUtils.GetZipFilePath(outputPath, build.BuildNumber))||
+                    Directory.Exists(FileSystemUtils.GetExtractedFolderPath(outputPath, build.BuildNumber))
+                );
+        }
 
         public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
             => throw new NotSupportedException();
