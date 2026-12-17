@@ -684,6 +684,7 @@
                                 <DataGrid.ContextMenu>
                                     <ContextMenu>
                                         <MenuItem Header="Open in Browser" Click="OpenBuildInBrowserMenuItem_Click"/>
+                                        <MenuItem Header="Open in Explorer" Tag="OpenInExplorer" Click="OpenBuildInExplorerMenuItem_Click"/>
                                         <Separator/>
                                         <MenuItem Header="Download package" Tag="Download" Click="DownloadMenuItem_Click"/>
                                         <MenuItem Header="Download &amp; Install package" Tag="DownloadInstall" Click="DownloadAndInstallMenuItem_Click"/>

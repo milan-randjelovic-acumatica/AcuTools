@@ -811,6 +811,10 @@ namespace AcuTools.Shared
                         item.Visibility = hideNotApplicable && !isDownloaded ? Visibility.Collapsed : Visibility.Visible;
                         item.IsEnabled = isDownloaded && CanDownload;
                         break;
+                    case "OpenInExplorer":
+                        item.Visibility = hideNotApplicable && !isDownloaded ? Visibility.Collapsed : Visibility.Visible;
+                        item.IsEnabled = isDownloaded;
+                        break;
                     default:
                         continue;
                 }
@@ -1541,6 +1545,18 @@ namespace AcuTools.Shared
                     item.FontWeight = FontWeights.Normal;
                 }
             }
+        }
+
+        private void OpenBuildInExplorerMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (GetMenuItemBuild(sender) is not { } build)
+                return;
+
+            SetAzureDevOpsParameters();
+            var outputFolder = _azureDevOpsManager.AzureDevOpsParameters.OutputFilePath;
+            var extractedFolderPath = FileSystemUtils.GetExtractedFolderPath(outputFolder, build.BuildNumber);
+
+            _fileSystemManager.OpenInExplorer(Directory.Exists(extractedFolderPath) ? extractedFolderPath : outputFolder);
         }
 
         private async void RemoveMenuItem_Click(object sender, RoutedEventArgs e)
