@@ -109,6 +109,12 @@ namespace AcuToolsVSExtension
             ShowMessageBox(message, title, OLEMSGBUTTON.OLEMSGBUTTON_OK, OLEMSGICON.OLEMSGICON_INFO);
         }
 
+        public void ShowWarning(string message, string title)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            ShowMessageBox(message, title, OLEMSGBUTTON.OLEMSGBUTTON_OK, OLEMSGICON.OLEMSGICON_WARNING);
+        }
+
         public void Close()
         {
             ThreadHelper.ThrowIfNotOnUIThread();

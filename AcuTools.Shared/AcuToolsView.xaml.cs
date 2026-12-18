@@ -1,4 +1,5 @@
 using AcuTools.Models;
+using AcuTools.Shared.Converters;
 using AcuTools.Services.Common;
 using AcuTools.Services;
 using AcuTools.Services.Azure;
@@ -33,6 +34,11 @@ namespace AcuTools.Shared
         private readonly ObservableCollection<Build> _packages = new ObservableCollection<Build>();
         private List<IISApp> _allApps = new List<IISApp>();
         private List<Build> _allPackages = new List<Build>();
+        private List<IISApp> _filteredApps = new List<IISApp>();
+        private FilterParameters _filterParameters = new FilterParameters();
+        private List<Build> _filteredPackages = new List<Build>();
+        private readonly Dictionary<string, ColumnFilter> _instanceFilters = new Dictionary<string, ColumnFilter>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, ColumnFilter> _packageFilters = new Dictionary<string, ColumnFilter>(StringComparer.OrdinalIgnoreCase);
         private readonly SemaphoreSlim _appRefreshLock = new SemaphoreSlim(1, 1);
         private int _pendingAppRefreshes;
         private readonly DropdownLoadState _branchState = new DropdownLoadState();
@@ -175,8 +181,6 @@ namespace AcuTools.Shared
         private IEnumerable<CheckBox> GetFilterCheckBoxes()
             => new[]
             {
-                checkBoxActive,
-                checkBoxJunk,
                 checkBoxIISFiles,
                 checkBoxAspTmpFiles,
                 checkBoxSnapshots,
@@ -262,20 +266,13 @@ namespace AcuTools.Shared
             await _appRefreshLock.WaitAsync();
             try
             {
-                SetFilterParameters();
-
                 _allApps = await Task.Run(() => _acuManager
                     .GetAllInstances()
-                    .Filter()
                     .OrderBy(x => x.InstanceName)
                     .AddRowNumbers()
                     .ToList());
 
-                instancesPager.SetTotalCount(_allApps.Count);
-
-                ShowAppsPage();
-
-                instanceCountLabel.Text = $"{_allApps.Count} found";
+                ApplyInstanceFilter();
                 _progressHandler.Report($"{_allApps.Count} instance(s) loaded.");
             }
             catch (Exception ex)
@@ -293,7 +290,7 @@ namespace AcuTools.Shared
         private void ShowAppsPage()
         {
             _apps.Clear();
-            foreach (var app in _allApps.Skip(instancesPager.Skip).Take(instancesPager.PageSize))
+            foreach (var app in _filteredApps.Skip(instancesPager.Skip).Take(instancesPager.PageSize))
                 _apps.Add(app);
 
             // An Auto column collapses when the rows are cleared, so the width is taken from the measured button instead.
@@ -332,7 +329,7 @@ namespace AcuTools.Shared
         private void ShowPackagesPage()
         {
             _packages.Clear();
-            foreach (var build in _allPackages.Skip(packagesPager.Skip).Take(packagesPager.PageSize))
+            foreach (var build in _filteredPackages.Skip(packagesPager.Skip).Take(packagesPager.PageSize))
                 _packages.Add(build);
         }
 
@@ -381,8 +378,7 @@ namespace AcuTools.Shared
             }
 
             _allPackages = new List<Build>();
-            packagesPager.SetTotalCount(0);
-            ShowPackagesPage();
+            ApplyPackageFilter();
             packagesCountLabel.Text = string.Empty;
             _progressHandler.Report("Select a definition to list its packages.");
         }
@@ -597,8 +593,7 @@ namespace AcuTools.Shared
                 var builds = await _azureDevOpsManager.GetBuildsAsync(_azureDevOpsManager.AzureDevOpsParameters);
 
                 _allPackages = builds.ToList();
-                packagesPager.SetTotalCount(_allPackages.Count);
-                ShowPackagesPage();
+                ApplyPackageFilter();
             }
             catch (Exception ex)
             {
@@ -610,28 +605,25 @@ namespace AcuTools.Shared
                 packagesProgressBar.Visibility = Visibility.Collapsed;
             }
 
-            packagesCountLabel.Text = $"{_allPackages.Count} found";
             _progressHandler.Report($"{_allPackages.Count} packages(s) loaded.");
         }
 
-        // "Clean all" must cover every page, while the grid only holds the current one.
-        private void FilterSelectedApps(bool allPages = false, IISApp? singleApp = null)
+        // "Clean all" must cover every page of the filtered list, while the grid only holds the current one.
+        private List<IISApp> FilterSelectedApps(bool allPages = false, IISApp? singleApp = null)
         {
             SetParameters();
 
             var apps = singleApp != null ? new List<IISApp> { singleApp }
-                : allPages ? _allApps
+                : allPages ? _filteredApps.ToList()
                 : dataGrid.SelectedItems.OfType<IISApp>().ToList();
-            foreach (var app in apps)
-                (_acuManager.CleanupParameters.Apps as List<IISApp>)?.Add(app);
+            _acuManager.CleanupParameters.Apps = apps;
+            return apps;
         }
 
         private void SetFilterParameters()
         {
-            _acuManager.FilterParameters = new FilterParameters
+            _filterParameters = new FilterParameters
             {
-                ShowActiveApps = checkBoxActive.IsChecked == true,
-                ShowJunk = checkBoxJunk.IsChecked == true,
                 ShowFiles = checkBoxIISFiles.IsChecked == true,
                 ShowAspTempFiles = checkBoxAspTmpFiles.IsChecked == true,
                 ShowDatabases = checkBoxDatabases.IsChecked == true,
@@ -674,7 +666,6 @@ namespace AcuTools.Shared
 
         private void SetParameters()
         {
-            SetFilterParameters();
             SetCleanupParameters();
             SetAzureDevOpsParameters();
         }
@@ -687,15 +678,18 @@ namespace AcuTools.Shared
             if (_cleanCts != null)
                 return;
 
-            FilterSelectedApps(allPages, singleApp);
+            var appsToClean = FilterSelectedApps(allPages, singleApp);
 
-            if (!_acuManager.CleanupParameters.Apps.Any())
+            if (appsToClean.Count == 0)
             {
                 statusLabel.Text = "No rows selected.";
+                Host?.ShowWarning(
+                    allPages ? "There are no instances to clean." : "No instances are selected. Select one or more instances to clean.",
+                    allPages ? "Nothing to clean" : "Nothing selected");
                 return;
             }
 
-            int count = _acuManager.CleanupParameters.Apps.Count();
+            int count = appsToClean.Count;
             if (!Confirm($"Delete {count} selected app(s)?", "Confirm delete"))
             {
                 statusLabel.Text = "Delete canceled.";
@@ -711,7 +705,7 @@ namespace AcuTools.Shared
 
             CanClean = false;
             otherButton.IsEnabled = false;
-            expanderCleanupOptions.IsEnabled = false;
+            expanderOptions.IsEnabled = false;
             cardFilter.IsEnabled = false;
             runningText.Text = "Cancel";
             runningButton.ToolTip = "Cancel the cleanup";
@@ -725,7 +719,7 @@ namespace AcuTools.Shared
                 _cleanCts = cts;
                 try
                 {
-                    await Task.Run(() => _acuManager.Cleanup(cts.Token));
+                    await Task.Run(() => _acuManager.Cleanup(appsToClean, cts.Token));
                     _progressHandler.Report($"Deleted {count} app(s).");
                     await RefreshAppList();
                 }
@@ -746,7 +740,7 @@ namespace AcuTools.Shared
                     runningButton.ToolTip = originalToolTip;
                     CanClean = true;
                     otherButton.IsEnabled = true;
-                    expanderCleanupOptions.IsEnabled = true;
+                    expanderOptions.IsEnabled = true;
                     cardFilter.IsEnabled = true;
                 }
             }
@@ -1162,6 +1156,8 @@ namespace AcuTools.Shared
                 _isLoadingUserSettings = false;
             }
 
+            // Filter_Changed is suppressed while settings load, so initialize the filter once here.
+            SetFilterParameters();
             await RefreshAppList();
             if (error != null)
                 statusLabel.Text = error;
@@ -1421,21 +1417,23 @@ namespace AcuTools.Shared
             SaveUserSettings();
         }
 
-        private async void Filter_Changed(object sender, RoutedEventArgs e)
+        private void Filter_Changed(object sender, RoutedEventArgs e)
         {
             if (_isLoadingUserSettings || !IsLoaded)
                 return;
 
-            await RefreshAppList();
+            SetFilterParameters();
+            ApplyInstanceFilter();
             SaveUserSettings();
         }
 
-        private async void DatePicker_SelectedDateChanged(object? sender, SelectionChangedEventArgs e)
+        private void DatePicker_SelectedDateChanged(object? sender, SelectionChangedEventArgs e)
         {
             if (_isLoadingUserSettings || !IsLoaded)
                 return;
 
-            await RefreshAppList();
+            SetFilterParameters();
+            ApplyInstanceFilter();
             SaveUserSettings();
         }
 

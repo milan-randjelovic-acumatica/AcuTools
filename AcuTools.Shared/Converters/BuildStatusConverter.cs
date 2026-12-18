@@ -12,9 +12,11 @@ namespace AcuTools.Shared.Converters
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            if (!(value is Build build))
-                return string.Empty;
+            return value is Build build ? GetDisplayStatus(build) : string.Empty;
+        }
 
+        public static string GetDisplayStatus(Build build)
+        {
             if (build.Status == BuildStatus.Completed && build.Result.HasValue)
                 return SplitWords(build.Result.Value.ToString());
 

@@ -13,11 +13,15 @@ namespace AcuTools.Shared.Converters
 
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            var branch = value as string;
+            return GetDisplayBranch(value as string);
+        }
+
+        public static string GetDisplayBranch(string? branch)
+        {
             if (string.IsNullOrEmpty(branch))
                 return string.Empty;
 
-            return branch.StartsWith(BranchPrefix, StringComparison.OrdinalIgnoreCase) ? branch.Substring(BranchPrefix.Length) : branch;
+            return branch!.StartsWith(BranchPrefix, StringComparison.OrdinalIgnoreCase) ? branch.Substring(BranchPrefix.Length) : branch;
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)

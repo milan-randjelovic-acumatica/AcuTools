@@ -11,17 +11,18 @@ namespace AcuToolsWPF
         private const string InfoGlyph = "\uE946";
         private const string WarningGlyph = "\uE7BA";
 
-        private ThemedMessageBox(string message, string title, bool confirm)
+        private ThemedMessageBox(string message, string title, bool confirm, bool warning)
         {
             InitializeComponent();
 
             Title = title;
             messageText.Text = message;
 
-            iconText.Text = confirm ? WarningGlyph : InfoGlyph;
+            bool warn = confirm || warning;
+            iconText.Text = warn ? WarningGlyph : InfoGlyph;
             iconText.SetResourceReference(
                 TextBlock.ForegroundProperty,
-                confirm ? "SystemFillColorCautionBrush" : "SystemFillColorAttentionBrush");
+                warn ? "SystemFillColorCautionBrush" : "SystemFillColorAttentionBrush");
 
             if (confirm)
             {
@@ -47,12 +48,12 @@ namespace AcuToolsWPF
         public static bool Confirm(Window? owner, string message, string title)
             => Show(owner, message, title, confirm: true);
 
-        public static void Inform(Window? owner, string message, string title)
-            => Show(owner, message, title, confirm: false);
+        public static void Inform(Window? owner, string message, string title, bool warning = false)
+            => Show(owner, message, title, confirm: false, warning);
 
-        private static bool Show(Window? owner, string message, string title, bool confirm)
+        private static bool Show(Window? owner, string message, string title, bool confirm, bool warning = false)
         {
-            var dialog = new ThemedMessageBox(message, title, confirm);
+            var dialog = new ThemedMessageBox(message, title, confirm, warning);
             if (owner != null)
             {
                 dialog.Owner = owner;

@@ -8,15 +8,7 @@ namespace UnitTests
     [TestClass]
     public sealed class AcuManagerTests
     {
-        private static readonly DateTime Cutoff = new DateTime(2024, 6, 1);
-
-        private static AcuManager CreateManager(params ICleanupService[] services)
-        {
-            var manager = new AcuManager(services);
-
-            manager.FilterParameters.CutoffDate = Cutoff;
-            return manager;
-        }
+        private static AcuManager CreateManager(params ICleanupService[] services) => new AcuManager(services);
 
         private static AcuManager CreateManagerWithApps(params IISApp[] apps)
         {
@@ -44,7 +36,6 @@ namespace UnitTests
             var manager = new AcuManager(Array.Empty<ICleanupService>());
 
             Assert.IsNotNull(manager.CleanupParameters);
-            Assert.IsNotNull(manager.FilterParameters);
             Assert.IsEmpty(manager.ToList());
         }
 
@@ -118,95 +109,6 @@ namespace UnitTests
         }
 
         [TestMethod]
-        public void Filter_ActiveAndJunkShown_KeepsBoth()
-        {
-            var manager = CreateManagerWithApps(App("Active", active: true), App("Junk", active: false));
-
-            CollectionAssert.AreEquivalent(new[] { "Active", "Junk" }, Names(manager.Filter()));
-        }
-
-        [TestMethod]
-        public void Filter_HideJunk_KeepsOnlyActive()
-        {
-            var manager = CreateManagerWithApps(App("Active", active: true), App("Junk", active: false));
-            manager.FilterParameters.ShowJunk = false;
-
-            CollectionAssert.AreEqual(new[] { "Active" }, Names(manager.Filter()));
-        }
-
-        [TestMethod]
-        public void Filter_HideActive_KeepsOnlyJunk()
-        {
-            var manager = CreateManagerWithApps(App("Active", active: true), App("Junk", active: false));
-            manager.FilterParameters.ShowActiveApps = false;
-
-            CollectionAssert.AreEqual(new[] { "Junk" }, Names(manager.Filter()));
-        }
-
-        [TestMethod]
-        public void Filter_CutoffDate_ExcludesAppsInstalledAfterCutoffButIncludesCutoffDay()
-        {
-            var manager = CreateManagerWithApps(
-                App("Old", installedOn: Cutoff.AddDays(-1)),
-                App("OnCutoffDay", installedOn: Cutoff.AddHours(15)),
-                App("New", installedOn: Cutoff.AddDays(1)));
-
-            CollectionAssert.AreEquivalent(new[] { "Old", "OnCutoffDay" }, Names(manager.Filter()));
-        }
-
-        [TestMethod]
-        public void Filter_AppWithNoPaths_IsExcluded()
-        {
-            var manager = CreateManagerWithApps(App("Empty", path: string.Empty), App("WithPath"));
-
-            CollectionAssert.AreEqual(new[] { "WithPath" }, Names(manager.Filter()));
-        }
-
-        [TestMethod]
-        public void Filter_CategoryHidden_ExcludesAppsThatOnlyHaveThatCategory()
-        {
-            var manager = CreateManagerWithApps(App("FilesOnly"), new IISApp { InstanceName = "DbOnly", DatabaseName = "db", InstalledOn = new DateTime(2024, 1, 1) });
-            manager.FilterParameters.ShowFiles = false;
-
-            CollectionAssert.AreEqual(new[] { "DbOnly" }, Names(manager.Filter()));
-        }
-
-        [TestMethod]
-        [DataRow(nameof(IISApp.DatabaseName), nameof(FilterParameters.ShowDatabases))]
-        [DataRow(nameof(IISApp.Path), nameof(FilterParameters.ShowFiles))]
-        [DataRow(nameof(IISApp.AspTempFilesPath), nameof(FilterParameters.ShowAspTempFiles))]
-        [DataRow(nameof(IISApp.SnapshotPath), nameof(FilterParameters.ShowSnapshots))]
-        [DataRow(nameof(IISApp.CustomizationPath), nameof(FilterParameters.ShowCustomizations))]
-        [DataRow(nameof(IISApp.BackupPath), nameof(FilterParameters.ShowBackups))]
-        [DataRow(nameof(IISApp.RegistryPath), nameof(FilterParameters.ShowRegistry))]
-        public void Filter_EachCategory_IsGovernedByItsOwnShowFlag(string appProperty, string filterProperty)
-        {
-            var app = new IISApp { InstanceName = "A", InstalledOn = new DateTime(2024, 1, 1) };
-            typeof(IISApp).GetProperty(appProperty)!.SetValue(app, "value");
-
-            var onlyThisCategory = CreateManagerWithApps(app);
-            SetCategoryFlags(onlyThisCategory.FilterParameters, name => name == filterProperty);
-            Assert.HasCount(1, onlyThisCategory.Filter().ToList());
-
-            var everythingElse = CreateManagerWithApps(app);
-            SetCategoryFlags(everythingElse.FilterParameters, name => name != filterProperty);
-            Assert.IsEmpty(everythingElse.Filter().ToList());
-        }
-
-        private static void SetCategoryFlags(FilterParameters parameters, Func<string, bool> value)
-        {
-            var categoryFlags = typeof(FilterParameters).GetProperties()
-                .Where(p => p.PropertyType == typeof(bool)
-                    && p.Name != nameof(FilterParameters.ShowActiveApps)
-                    && p.Name != nameof(FilterParameters.ShowJunk));
-
-            foreach (var flag in categoryFlags)
-            {
-                flag.SetValue(parameters, value(flag.Name));
-            }
-        }
-
-        [TestMethod]
         public void OrderBy_SortsUsingKeySelector()
         {
             var manager = CreateManagerWithApps(App("C"), App("A"), App("B"));
@@ -226,16 +128,11 @@ namespace UnitTests
         }
 
         [TestMethod]
-        public void FluentChain_FilterOrderNumber_ProducesExpectedList()
+        public void FluentChain_OrderNumber_ProducesExpectedList()
         {
-            var manager = CreateManagerWithApps(
-                App("Z", active: true),
-                App("Junk", active: false),
-                App("Y", active: true, installedOn: Cutoff.AddDays(5)),
-                App("A", active: true));
-            manager.FilterParameters.ShowJunk = false;
+            var manager = CreateManagerWithApps(App("Z"), App("A"));
 
-            var result = manager.Filter().OrderBy(a => a.InstanceName).AddRowNumbers().ToList();
+            var result = manager.OrderBy(a => a.InstanceName).AddRowNumbers().ToList();
 
             CollectionAssert.AreEqual(new[] { "A", "Z" }, result.Select(a => a.InstanceName).ToList());
             CollectionAssert.AreEqual(new[] { 1, 2 }, result.Select(a => a.Id).ToList());
@@ -248,26 +145,41 @@ namespace UnitTests
             var second = new FakeCleanupService();
             var manager = CreateManager(first, second);
 
-            manager.Cleanup();
+            manager.Cleanup(new[] { App("A") });
 
             Assert.AreSame(manager.CleanupParameters, first.CleanupCalls.Single());
             Assert.AreSame(manager.CleanupParameters, second.CleanupCalls.Single());
         }
 
         [TestMethod]
+        public void Cleanup_CleansExactlyTheGivenApps()
+        {
+            var service = new FakeCleanupService();
+            var manager = CreateManager(service);
+            manager.CleanupParameters.Apps = new List<IISApp> { App("Stale") };
+            var given = new[] { App("A"), App("B") };
+
+            manager.Cleanup(given);
+
+            CollectionAssert.AreEqual(given, service.CleanupCalls.Single().Apps.ToList());
+        }
+
+        [TestMethod]
         public void Cleanup_ReplacingCleanupParametersMidRun_StillUsesTheOriginalForEveryService()
         {
-            var original = new CleanupParameters { Apps = new List<IISApp> { App("Selected") } };
+            var original = new CleanupParameters();
             AcuManager? manager = null;
             var first = new FakeCleanupService { OnCleanup = () => manager!.CleanupParameters = new CleanupParameters { Apps = new List<IISApp> { App("Everything") } } };
             var second = new FakeCleanupService();
             manager = CreateManager(first, second);
             manager.CleanupParameters = original;
+            var selected = App("Selected");
 
-            manager.Cleanup();
+            manager.Cleanup(new[] { selected });
 
             Assert.AreSame(original, first.CleanupCalls.Single());
             Assert.AreSame(original, second.CleanupCalls.Single());
+            CollectionAssert.AreEqual(new[] { selected }, original.Apps.ToList());
         }
     }
 }

@@ -22,6 +22,9 @@ namespace AcuTools.Shared
         /// <summary>Shows an informational message.</summary>
         void ShowMessage(string message, string title);
 
+        /// <summary>Shows a warning message with only an OK button.</summary>
+        void ShowWarning(string message, string title);
+
         /// <summary>Closes the window or tool window that hosts the view.</summary>
         void Close();
     }

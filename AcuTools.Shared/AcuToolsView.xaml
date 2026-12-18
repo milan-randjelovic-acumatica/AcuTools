@@ -130,6 +130,39 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <!-- A funnel that is outlined while the column is not filtered and filled while it is (Tag="Filtered"). -->
+        <Style x:Key="HeaderFilterButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Margin" Value="6,0,0,0"/>
+            <Setter Property="ToolTip" Value="Filter"/>
+            <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type DataGridColumnHeader}}}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="Hover" Background="Transparent" Width="20" Height="20" CornerRadius="3">
+                            <Path x:Name="Funnel"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Stroke="{TemplateBinding Foreground}" StrokeThickness="1.25" Fill="Transparent"
+                                  Data="M 0 0 L 10 0 L 6 5 L 6 10 L 4 9 L 4 5 Z"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="Filtered">
+                                <Setter TargetName="Funnel" Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hover" Property="Background" Value="#33808080"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="ColumnFilterHeaderTemplate">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
+                <Button Style="{StaticResource HeaderFilterButtonStyle}" Click="ColumnFilterButton_Click"/>
+            </StackPanel>
+        </DataTemplate>
         <Style x:Key="CellIconStyle" TargetType="{x:Type Image}">
             <Setter Property="Width" Value="16"/>
             <Setter Property="Height" Value="16"/>
@@ -173,9 +206,11 @@
                     </Grid.ColumnDefinitions>
 
                     <!-- Instances card -->
-                    <Border Grid.Column="0" Style="{StaticResource CardStyle}" Margin="0,0,12,0" Grid.ColumnSpan="2">
+                    <Border Grid.Column="0" Style="{StaticResource CardStyle}" Grid.ColumnSpan="2">
+
                         <Grid>
                             <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                                 <RowDefinition Height="Auto"/>
@@ -188,9 +223,9 @@
                                             VerticalAlignment="Center"
                                             ToolTip="Refresh the instances list"
                                             Click="ButtonRefreshInstances_Click">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Image Style="{StaticResource CellIconStyle}" Width="{DynamicResource AcuRefreshIconSize}" Height="{DynamicResource AcuRefreshIconSize}" Margin="{DynamicResource AcuRefreshIconMargin}" Source="/AcuTools.Shared;component/Images/refresh.png" RenderOptions.BitmapScalingMode="HighQuality"/>
-                                            <TextBlock Text="Refresh" FontSize="{DynamicResource AcuRefreshFontSize}" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image Style="{StaticResource CellIconStyle}" Width="{DynamicResource AcuRefreshIconSize}" Height="{DynamicResource AcuRefreshIconSize}" Margin="{DynamicResource AcuRefreshIconMargin}" Source="/AcuTools.Shared;component/Images/refresh.png" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        <TextBlock Text="Refresh" FontSize="{DynamicResource AcuRefreshFontSize}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <StackPanel Orientation="Horizontal">
@@ -201,8 +236,100 @@
                                 </StackPanel>
                             </DockPanel>
 
+                            <Grid Grid.Row="1" Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <StackPanel x:Name="cardFilter" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Older than" Style="{StaticResource DetailLabelStyle}"/>
+                                    <DatePicker x:Name="datePicker"
+                                            Margin="4,2,16,2"
+                                            MinWidth="200"
+                                            SelectedDateChanged="DatePicker_SelectedDateChanged"/>
+                                </StackPanel>
+                                <Expander x:Name="expanderOptions" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Header="Options" IsExpanded="False" VerticalAlignment="Top" Margin="0,6,0,0">
+                                    <StackPanel Margin="0,4,0,0">
+                                        <StackPanel.Resources>
+                                            <Style x:Key="OptionGridStyle" TargetType="{x:Type CheckBox}" BasedOn="{StaticResource OptionStyle}">
+                                                <Setter Property="Margin" Value="0,0,16,6"/>
+                                            </Style>
+                                        </StackPanel.Resources>
+                                        <TextBlock Text="Advanced filter options" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                        <UniformGrid Columns="4">
+                                            <CheckBox x:Name="checkBoxDatabases"      Style="{StaticResource OptionGridStyle}" Content="Databases"          IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
+                                            <CheckBox x:Name="checkBoxIISFiles"       Style="{StaticResource OptionGridStyle}" Content="Application Files"              IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
+                                            <CheckBox x:Name="checkBoxSnapshots"      Style="{StaticResource OptionGridStyle}" Content="Snapshot files"     IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
+                                            <CheckBox x:Name="checkBoxRegistry"       Style="{StaticResource OptionGridStyle}" Content="Registry"           IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
+                                            <CheckBox x:Name="checkBoxBackups"        Style="{StaticResource OptionGridStyle}" Content="Backup files"       IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
+                                            <CheckBox x:Name="checkBoxAspTmpFiles"    Style="{StaticResource OptionGridStyle}" Content="Asp Temp Files"     IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
+                                            <CheckBox x:Name="checkBoxCustomizations" Style="{StaticResource OptionGridStyle}" Content="Customization files" IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
+                                        </UniformGrid>
+                                        <TextBlock Text="Cleanup settings" FontWeight="SemiBold" Margin="0,8,0,6"/>
+                                        <UniformGrid Columns="4">
+                                            <CheckBox x:Name="checkBoxCleanupDatabases"      Style="{StaticResource OptionGridStyle}" Content="Databases"           IsChecked="True"/>
+                                            <CheckBox x:Name="checkBoxCleanupFiles"          Style="{StaticResource OptionGridStyle}" Content="Application Files"   IsChecked="True"/>
+                                            <CheckBox x:Name="checkBoxCleanupSnapshots"      Style="{StaticResource OptionGridStyle}" Content="Snapshot files"      IsChecked="True"/>
+                                            <CheckBox x:Name="checkBoxCleanupRegistry"       Style="{StaticResource OptionGridStyle}" Content="Registry"            IsChecked="True"/>
+                                            <CheckBox x:Name="checkBoxCleanupBackups"        Style="{StaticResource OptionGridStyle}" Content="Backup files"        IsChecked="True"/>
+                                            <CheckBox x:Name="checkBoxCleanupAspTemp"        Style="{StaticResource OptionGridStyle}" Content="Asp Temp files"      IsChecked="True"/>
+                                            <CheckBox x:Name="checkBoxCleanupCustomizations" Style="{StaticResource OptionGridStyle}" Content="Customization files" IsChecked="True"/>
+                                            <CheckBox x:Name="checkBoxCleanupIISApps"        Style="{StaticResource OptionGridStyle}" Content="IIS apps"            IsChecked="True"/>
+                                        </UniformGrid>
+                                    </StackPanel>
+                                </Expander>
+                                <UniformGrid Grid.Row="0" Grid.Column="2" Columns="2" VerticalAlignment="Center" Width="{DynamicResource AcuRightPanelWidth}" Margin="12,0,0,0">
+                                    <Button x:Name="buttonClean"
+                                        Height="{DynamicResource AcuButtonHeight}"
+                                        Margin="0,0,4,0"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Center"
+                                        Style="{DynamicResource AcuPrimaryButtonStyle}"
+                                        ToolTip="Clean the selected instances"
+                                        Click="ButtonClean_Click">
+                                        <Grid>
+                                            <TextBlock x:Name="cleanText" Text="Clean selected" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <ProgressBar x:Name="cleanIndicator"
+                                                     IsIndeterminate="True"
+                                                     Height="3"
+                                                     VerticalAlignment="Bottom"
+                                                     Margin="0,0,0,-4"
+                                                     Background="Transparent"
+                                                     BorderThickness="0"
+                                                     Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                                     Visibility="Collapsed"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button x:Name="buttonCleanAll"
+                                        Height="{DynamicResource AcuButtonHeight}"
+                                        Margin="4,0,0,0"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Center"
+                                        ToolTip="Clean all listed instances"
+                                        Click="ButtonCleanAll_Click">
+                                        <Grid>
+                                            <TextBlock x:Name="cleanAllText" Text="Clean all" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <ProgressBar x:Name="cleanAllIndicator"
+                                                     IsIndeterminate="True"
+                                                     Height="3"
+                                                     VerticalAlignment="Bottom"
+                                                     Margin="0,0,0,-4"
+                                                     Background="Transparent"
+                                                     BorderThickness="0"
+                                                     Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                                     Visibility="Collapsed"/>
+                                        </Grid>
+                                    </Button>
+                                </UniformGrid>
+                            </Grid>
+
                             <ProgressBar x:Name="instancesProgressBar"
-                                         Grid.Row="1"
+                                         Grid.Row="2"
                                          Panel.ZIndex="1"
                                          Height="4"
                                          VerticalAlignment="Top"
@@ -210,7 +337,7 @@
                                          Visibility="Collapsed"/>
 
                             <DataGrid x:Name="dataGrid"
-                              Grid.Row="1"
+                              Grid.Row="2"
                               AutoGenerateColumns="False"
                               CanUserAddRows="False"
                               CanUserDeleteRows="False"
@@ -274,7 +401,7 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTemplateColumn Header="Instance" Width="*" SortMemberPath="InstanceName">
+                                    <DataGridTemplateColumn Header="Instance" HeaderTemplate="{StaticResource ColumnFilterHeaderTemplate}" Width="*" SortMemberPath="InstanceName">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Grid>
@@ -289,7 +416,7 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTemplateColumn Header="Status" Width="100" SortMemberPath="Status">
+                                    <DataGridTemplateColumn Header="Status" HeaderTemplate="{StaticResource ColumnFilterHeaderTemplate}" Width="120" SortMemberPath="Status">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Grid>
@@ -314,8 +441,8 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="Version" Binding="{Binding DatabaseVersion}" SortMemberPath="DatabaseVersion" Width="110" IsReadOnly="True" ElementStyle="{StaticResource CellTextStyle}"/>
-                                    <DataGridTextColumn Header="Installed On" Binding="{Binding InstalledOn, StringFormat=\{0:d\}}" Width="125" IsReadOnly="True" ElementStyle="{StaticResource CellTextStyle}"/>
+                                    <DataGridTextColumn Header="Version" HeaderTemplate="{StaticResource ColumnFilterHeaderTemplate}" Binding="{Binding DatabaseVersion}" SortMemberPath="DatabaseVersion" Width="130" IsReadOnly="True" ElementStyle="{StaticResource CellTextStyle}"/>
+                                    <DataGridTextColumn Header="Installed On" HeaderTemplate="{StaticResource ColumnFilterHeaderTemplate}" Binding="{Binding InstalledOn, StringFormat=\{0:d\}}" Width="150" IsReadOnly="True" ElementStyle="{StaticResource CellTextStyle}"/>
                                     <DataGridTemplateColumn x:Name="removeInstanceColumn" Header="" Width="95" CanUserSort="False" CanUserResize="False">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
@@ -362,49 +489,49 @@
                                                 </Grid.RowDefinitions>
 
                                                 <StackPanel Grid.Row="0" Orientation="Horizontal">
-                                                                                                        <Image Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/folder.png"/>
-                                                                                                        <TextBlock Text="Path" Style="{StaticResource DetailLabelStyle}"/>
-                                                                                                    </StackPanel>
-                                                                                                    <DockPanel Grid.Row="0" Grid.Column="1" Style="{StaticResource DetailValueStyle}">
-                                                                                                        <TextBlock Text="{Binding Path}" Style="{StaticResource CellTextStyle}"/>
-                                                                                                    </DockPanel>
-                                                                                                    <Button Grid.Row="0" Grid.Column="2" Tag="Path" Content="Open in Explorer" Margin="8,2,4,2" Padding="10,2" Height="{DynamicResource AcuInlineButtonHeight}" VerticalAlignment="Center" Click="DetailOpen_Click"/>
+                                                    <Image Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/folder.png"/>
+                                                    <TextBlock Text="Path" Style="{StaticResource DetailLabelStyle}"/>
+                                                </StackPanel>
+                                                <DockPanel Grid.Row="0" Grid.Column="1" Style="{StaticResource DetailValueStyle}">
+                                                    <TextBlock Text="{Binding Path}" Style="{StaticResource CellTextStyle}"/>
+                                                </DockPanel>
+                                                <Button Grid.Row="0" Grid.Column="2" Tag="Path" Content="Open in Explorer" Margin="8,2,4,2" Padding="10,2" Height="{DynamicResource AcuInlineButtonHeight}" VerticalAlignment="Center" Click="DetailOpen_Click"/>
 
                                                 <StackPanel Grid.Row="1" Orientation="Horizontal">
-                                                                                                        <Image Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/folder.png"/>
-                                                                                                        <TextBlock Text="AspTempFiles Path" Style="{StaticResource DetailLabelStyle}"/>
-                                                                                                    </StackPanel>
-                                                                                                    <DockPanel Grid.Row="1" Grid.Column="1" Style="{StaticResource DetailValueStyle}">
-                                                                                                        <TextBlock Text="{Binding AspTempFilesPath}" Style="{StaticResource CellTextStyle}"/>
-                                                                                                    </DockPanel>
-                                                                                                    <Button Grid.Row="1" Grid.Column="2" Tag="AspTempFilesPath" Content="Open in Explorer" Margin="8,2,4,2" Padding="10,2" Height="{DynamicResource AcuInlineButtonHeight}" VerticalAlignment="Center" Click="DetailOpen_Click"/>
+                                                    <Image Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/folder.png"/>
+                                                    <TextBlock Text="AspTempFiles Path" Style="{StaticResource DetailLabelStyle}"/>
+                                                </StackPanel>
+                                                <DockPanel Grid.Row="1" Grid.Column="1" Style="{StaticResource DetailValueStyle}">
+                                                    <TextBlock Text="{Binding AspTempFilesPath}" Style="{StaticResource CellTextStyle}"/>
+                                                </DockPanel>
+                                                <Button Grid.Row="1" Grid.Column="2" Tag="AspTempFilesPath" Content="Open in Explorer" Margin="8,2,4,2" Padding="10,2" Height="{DynamicResource AcuInlineButtonHeight}" VerticalAlignment="Center" Click="DetailOpen_Click"/>
 
                                                 <StackPanel Grid.Row="2" Orientation="Horizontal">
-                                                                                                        <Image Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/folder.png"/>
-                                                                                                        <TextBlock Text="Customization Path" Style="{StaticResource DetailLabelStyle}"/>
-                                                                                                    </StackPanel>
-                                                                                                    <DockPanel Grid.Row="2" Grid.Column="1" Style="{StaticResource DetailValueStyle}">
-                                                                                                        <TextBlock Text="{Binding CustomizationPath}" Style="{StaticResource CellTextStyle}"/>
-                                                                                                    </DockPanel>
-                                                                                                    <Button Grid.Row="2" Grid.Column="2" Tag="CustomizationPath" Content="Open in Explorer" Margin="8,2,4,2" Padding="10,2" Height="{DynamicResource AcuInlineButtonHeight}" VerticalAlignment="Center" Click="DetailOpen_Click"/>
+                                                    <Image Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/folder.png"/>
+                                                    <TextBlock Text="Customization Path" Style="{StaticResource DetailLabelStyle}"/>
+                                                </StackPanel>
+                                                <DockPanel Grid.Row="2" Grid.Column="1" Style="{StaticResource DetailValueStyle}">
+                                                    <TextBlock Text="{Binding CustomizationPath}" Style="{StaticResource CellTextStyle}"/>
+                                                </DockPanel>
+                                                <Button Grid.Row="2" Grid.Column="2" Tag="CustomizationPath" Content="Open in Explorer" Margin="8,2,4,2" Padding="10,2" Height="{DynamicResource AcuInlineButtonHeight}" VerticalAlignment="Center" Click="DetailOpen_Click"/>
 
                                                 <StackPanel Grid.Row="3" Orientation="Horizontal">
-                                                                                                        <Image Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/folder.png"/>
-                                                                                                        <TextBlock Text="Backup Path" Style="{StaticResource DetailLabelStyle}"/>
-                                                                                                    </StackPanel>
-                                                                                                    <DockPanel Grid.Row="3" Grid.Column="1" Style="{StaticResource DetailValueStyle}">
-                                                                                                        <TextBlock Text="{Binding BackupPath}" Style="{StaticResource CellTextStyle}"/>
-                                                                                                    </DockPanel>
-                                                                                                    <Button Grid.Row="3" Grid.Column="2" Tag="BackupPath" Content="Open in Explorer" Margin="8,2,4,2" Padding="10,2" Height="{DynamicResource AcuInlineButtonHeight}" VerticalAlignment="Center" Click="DetailOpen_Click"/>
+                                                    <Image Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/folder.png"/>
+                                                    <TextBlock Text="Backup Path" Style="{StaticResource DetailLabelStyle}"/>
+                                                </StackPanel>
+                                                <DockPanel Grid.Row="3" Grid.Column="1" Style="{StaticResource DetailValueStyle}">
+                                                    <TextBlock Text="{Binding BackupPath}" Style="{StaticResource CellTextStyle}"/>
+                                                </DockPanel>
+                                                <Button Grid.Row="3" Grid.Column="2" Tag="BackupPath" Content="Open in Explorer" Margin="8,2,4,2" Padding="10,2" Height="{DynamicResource AcuInlineButtonHeight}" VerticalAlignment="Center" Click="DetailOpen_Click"/>
 
                                                 <StackPanel Grid.Row="4" Orientation="Horizontal">
-                                                                                                        <Image Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/folder.png"/>
-                                                                                                        <TextBlock Text="Snapshot Path" Style="{StaticResource DetailLabelStyle}"/>
-                                                                                                    </StackPanel>
-                                                                                                    <DockPanel Grid.Row="4" Grid.Column="1" Style="{StaticResource DetailValueStyle}">
-                                                                                                        <TextBlock Text="{Binding SnapshotPath}" Style="{StaticResource CellTextStyle}"/>
-                                                                                                    </DockPanel>
-                                                                                                    <Button Grid.Row="4" Grid.Column="2" Tag="SnapshotPath" Content="Open in Explorer" Margin="8,2,4,2" Padding="10,2" Height="{DynamicResource AcuInlineButtonHeight}" VerticalAlignment="Center" Click="DetailOpen_Click"/>
+                                                    <Image Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/folder.png"/>
+                                                    <TextBlock Text="Snapshot Path" Style="{StaticResource DetailLabelStyle}"/>
+                                                </StackPanel>
+                                                <DockPanel Grid.Row="4" Grid.Column="1" Style="{StaticResource DetailValueStyle}">
+                                                    <TextBlock Text="{Binding SnapshotPath}" Style="{StaticResource CellTextStyle}"/>
+                                                </DockPanel>
+                                                <Button Grid.Row="4" Grid.Column="2" Tag="SnapshotPath" Content="Open in Explorer" Margin="8,2,4,2" Padding="10,2" Height="{DynamicResource AcuInlineButtonHeight}" VerticalAlignment="Center" Click="DetailOpen_Click"/>
 
                                                 <StackPanel Grid.Row="5" Orientation="Horizontal">
                                                     <Image Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/database.png"/>
@@ -415,117 +542,22 @@
                                                 </DockPanel>
 
                                                 <StackPanel Grid.Row="6" Orientation="Horizontal">
-                                                                                                        <Image Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/registry.png"/>
-                                                                                                        <TextBlock Text="Registry Path" Style="{StaticResource DetailLabelStyle}"/>
-                                                                                                    </StackPanel>
-                                                                                                    <DockPanel Grid.Row="6" Grid.Column="1" Style="{StaticResource DetailValueStyle}">
-                                                                                                        <TextBlock Text="{Binding RegistryPath}" Style="{StaticResource CellTextStyle}"/>
-                                                                                                    </DockPanel>
-                                                                                                    <Button Grid.Row="6" Grid.Column="2" Tag="RegistryPath" Content="Open in Explorer" Margin="8,2,4,2" Padding="10,2" Height="{DynamicResource AcuInlineButtonHeight}" VerticalAlignment="Center" Click="DetailOpen_Click"/>
+                                                    <Image Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/registry.png"/>
+                                                    <TextBlock Text="Registry Path" Style="{StaticResource DetailLabelStyle}"/>
+                                                </StackPanel>
+                                                <DockPanel Grid.Row="6" Grid.Column="1" Style="{StaticResource DetailValueStyle}">
+                                                    <TextBlock Text="{Binding RegistryPath}" Style="{StaticResource CellTextStyle}"/>
+                                                </DockPanel>
+                                                <Button Grid.Row="6" Grid.Column="2" Tag="RegistryPath" Content="Open in Explorer" Margin="8,2,4,2" Padding="10,2" Height="{DynamicResource AcuInlineButtonHeight}" VerticalAlignment="Center" Click="DetailOpen_Click"/>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
                                 </DataGrid.RowDetailsTemplate>
                             </DataGrid>
 
-                            <local:PaginationBar x:Name="instancesPager" Grid.Row="2" PageChanged="InstancesPager_PageChanged"/>
+                            <local:PaginationBar x:Name="instancesPager" Grid.Row="3" PageChanged="InstancesPager_PageChanged"/>
                         </Grid>
                     </Border>
-
-                    <!-- Right panel: Filter + Cleanup -->
-                    <ScrollViewer Grid.Column="2" Width="{DynamicResource AcuRightPanelWidth}" VerticalScrollBarVisibility="Auto" Padding="0,0,0,0">
-                        <StackPanel>
-
-                            <!-- Filter card -->
-                            <Border x:Name="cardFilter" Style="{StaticResource CardStyle}">
-                                <StackPanel>
-                                    <TextBlock Text="Filter" Style="{StaticResource CardTitleStyle}" Margin="{DynamicResource AcuCardTitleMargin}"/>
-                                    <TextBlock Text="Older than" Margin="0,0,0,4" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                                    <DatePicker x:Name="datePicker"
-                                        Margin="0,0,0,10"
-                                        SelectedDateChanged="DatePicker_SelectedDateChanged"/>
-                                    <CheckBox x:Name="checkBoxActive"         Style="{StaticResource OptionStyle}" Content="Active"             IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
-                                    <CheckBox x:Name="checkBoxJunk"           Style="{StaticResource OptionStyle}" Content="Inactive"           IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
-                                    <Line Margin="0,0,0,10"></Line>
-                                    <Expander Header="Advanced filter options" IsExpanded="False">
-                                        <StackPanel Margin="0,4,0,0">
-                                            <CheckBox x:Name="checkBoxIISFiles"       Style="{StaticResource OptionStyle}" Content="Files"              IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
-                                            <CheckBox x:Name="checkBoxAspTmpFiles"    Style="{StaticResource OptionStyle}" Content="Asp Temp Files"     IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
-                                            <CheckBox x:Name="checkBoxSnapshots"      Style="{StaticResource OptionStyle}" Content="Snapshot files"     IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
-                                            <CheckBox x:Name="checkBoxCustomizations" Style="{StaticResource OptionStyle}" Content="Customization files" IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
-                                            <CheckBox x:Name="checkBoxBackups"        Style="{StaticResource OptionStyle}" Content="Backup files"       IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
-                                            <CheckBox x:Name="checkBoxDatabases"      Style="{StaticResource OptionStyle}" Content="Databases"          IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
-                                            <CheckBox x:Name="checkBoxRegistry"       Style="{StaticResource OptionStyle}" Content="Registry"           IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
-                                        </StackPanel>
-                                    </Expander>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Cleanup card -->
-                            <Border x:Name="cardCleanup" Style="{StaticResource CardStyle}" Margin="{DynamicResource AcuStackedCardMargin}">
-                                <StackPanel>
-                                    <TextBlock Text="Cleanup" Style="{StaticResource CardTitleStyle}" Margin="{DynamicResource AcuCardTitleMargin}"/>
-                                    <Expander x:Name="expanderCleanupOptions" Header="Cleanup settings" IsExpanded="False">
-                                        <StackPanel Margin="0,4,0,0">
-                                            <CheckBox x:Name="checkBoxCleanupIISApps"        Style="{StaticResource OptionStyle}" Content="Cleanup IIS apps"            IsChecked="True"/>
-                                            <CheckBox x:Name="checkBoxCleanupFiles"          Style="{StaticResource OptionStyle}" Content="Cleanup Files"               IsChecked="True"/>
-                                            <CheckBox x:Name="checkBoxCleanupAspTemp"        Style="{StaticResource OptionStyle}" Content="Cleanup Asp Temp files"      IsChecked="True"/>
-                                            <CheckBox x:Name="checkBoxCleanupSnapshots"      Style="{StaticResource OptionStyle}" Content="Cleanup Snapshot files"      IsChecked="True"/>
-                                            <CheckBox x:Name="checkBoxCleanupCustomizations" Style="{StaticResource OptionStyle}" Content="Cleanup Customization files" IsChecked="True"/>
-                                            <CheckBox x:Name="checkBoxCleanupBackups"        Style="{StaticResource OptionStyle}" Content="Cleanup Backup files"        IsChecked="True"/>
-                                            <CheckBox x:Name="checkBoxCleanupDatabases"      Style="{StaticResource OptionStyle}" Content="Cleanup Databases"           IsChecked="True"/>
-                                            <CheckBox x:Name="checkBoxCleanupRegistry"       Style="{StaticResource OptionStyle}" Content="Cleanup Registry"            IsChecked="True"/>
-                                        </StackPanel>
-                                    </Expander>
-                                    <Line></Line>
-                                    <UniformGrid Columns="2" Margin="{DynamicResource AcuButtonsMargin}">
-                                        <Button x:Name="buttonClean"
-                                        Height="{DynamicResource AcuButtonHeight}"
-                                        Margin="0,0,4,0"
-                                        HorizontalAlignment="Stretch"
-                                        HorizontalContentAlignment="Center"
-                                        Style="{DynamicResource AcuPrimaryButtonStyle}"
-                                        ToolTip="Clean the selected instances"
-                                        Click="ButtonClean_Click">
-                                            <Grid>
-                                                <TextBlock x:Name="cleanText" Text="Clean selected" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                <ProgressBar x:Name="cleanIndicator"
-                                                             IsIndeterminate="True"
-                                                             Height="3"
-                                                             VerticalAlignment="Bottom"
-                                                             Margin="0,0,0,-4"
-                                                             Background="Transparent"
-                                                             BorderThickness="0"
-                                                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                                                             Visibility="Collapsed"/>
-                                            </Grid>
-                                        </Button>
-                                        <Button x:Name="buttonCleanAll"
-                                        Height="{DynamicResource AcuButtonHeight}"
-                                        Margin="4,0,0,0"
-                                        HorizontalAlignment="Stretch"
-                                        HorizontalContentAlignment="Center"
-                                        ToolTip="Clean all listed instances"
-                                        Click="ButtonCleanAll_Click">
-                                            <Grid>
-                                                <TextBlock x:Name="cleanAllText" Text="Clean all" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                <ProgressBar x:Name="cleanAllIndicator"
-                                                             IsIndeterminate="True"
-                                                             Height="3"
-                                                             VerticalAlignment="Bottom"
-                                                             Margin="0,0,0,-4"
-                                                             Background="Transparent"
-                                                             BorderThickness="0"
-                                                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                                                             Visibility="Collapsed"/>
-                                            </Grid>
-                                        </Button>
-                                    </UniformGrid>
-                                </StackPanel>
-                            </Border>
-
-                        </StackPanel>
-                    </ScrollViewer>
 
                 </Grid>
             </TabItem>
@@ -548,9 +580,9 @@
                                             VerticalAlignment="Center"
                                             ToolTip="Refresh the packages list"
                                             Click="ButtonRefreshPackages_Click">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Image Style="{StaticResource CellIconStyle}" Width="{DynamicResource AcuRefreshIconSize}" Height="{DynamicResource AcuRefreshIconSize}" Margin="{DynamicResource AcuRefreshIconMargin}" Source="/AcuTools.Shared;component/Images/refresh.png" RenderOptions.BitmapScalingMode="HighQuality"/>
-                                            <TextBlock Text="Refresh" FontSize="{DynamicResource AcuRefreshFontSize}" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image Style="{StaticResource CellIconStyle}" Width="{DynamicResource AcuRefreshIconSize}" Height="{DynamicResource AcuRefreshIconSize}" Margin="{DynamicResource AcuRefreshIconMargin}" Source="/AcuTools.Shared;component/Images/refresh.png" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        <TextBlock Text="Refresh" FontSize="{DynamicResource AcuRefreshFontSize}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <StackPanel Orientation="Horizontal">
@@ -561,48 +593,48 @@
                                 </StackPanel>
                             </DockPanel>
                             <StackPanel Grid.Row="1">
-                            <Grid Width="400" HorizontalAlignment="Left" Margin="0,0,0,6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Branch" Style="{StaticResource DetailLabelStyle}"/>
-                                <Grid Grid.Column="1" Margin="4,2">
-                                    <ComboBox x:Name="comboBoxBranchName"
+                                <Grid Width="400" HorizontalAlignment="Left" Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Branch" Style="{StaticResource DetailLabelStyle}"/>
+                                    <Grid Grid.Column="1" Margin="4,2">
+                                        <ComboBox x:Name="comboBoxBranchName"
                                               MinWidth="200"
                                               IsEditable="True"
                                               DropDownOpened="ComboBoxBranchName_DropDownOpened"
                                               SelectionChanged="ComboBoxBranchName_SelectionChanged"
                                               LostFocus="ComboBoxBranchName_CommitEdit"/>
-                                    <ProgressBar x:Name="branchesProgressBar"
+                                        <ProgressBar x:Name="branchesProgressBar"
                                                  Height="3"
                                                  Margin="1,0,1,1"
                                                  VerticalAlignment="Bottom"
                                                  IsHitTestVisible="False"
                                                  IsIndeterminate="True"
                                                  Visibility="Collapsed"/>
+                                    </Grid>
                                 </Grid>
-                            </Grid>
-                            <Expander Header="Additional settings" IsExpanded="False" Margin="0,0,0,6">
-                                <Grid Margin="0,4,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
+                                <Expander Header="Additional settings" IsExpanded="False" Margin="0,0,0,6">
+                                    <Grid Margin="0,4,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
 
-                                    <TextBlock Grid.Row="0" Text="Organization URL" Style="{StaticResource DetailLabelStyle}"/>
-                                    <TextBox x:Name="textBoxOrganizationUrl" Grid.Row="0" Grid.Column="1" Margin="4,2" MinWidth="200" TextChanged="OrganizationUrl_Changed"/>
+                                        <TextBlock Grid.Row="0" Text="Organization URL" Style="{StaticResource DetailLabelStyle}"/>
+                                        <TextBox x:Name="textBoxOrganizationUrl" Grid.Row="0" Grid.Column="1" Margin="4,2" MinWidth="200" TextChanged="OrganizationUrl_Changed"/>
 
-                                    <TextBlock Grid.Row="1" Text="Project name" Style="{StaticResource DetailLabelStyle}"/>
-                                    <Grid Grid.Row="1" Grid.Column="1" Margin="4,2">
-                                        <ComboBox x:Name="comboBoxProject"
+                                        <TextBlock Grid.Row="1" Text="Project name" Style="{StaticResource DetailLabelStyle}"/>
+                                        <Grid Grid.Row="1" Grid.Column="1" Margin="4,2">
+                                            <ComboBox x:Name="comboBoxProject"
                                                   MinWidth="200"
                                                   IsEditable="True"
                                                   IsTextSearchEnabled="False"
@@ -613,18 +645,18 @@
                                                   DropDownClosed="ComboBoxProject_CommitEdit"
                                                   LostFocus="ComboBoxProject_CommitEdit"
                                                   SelectionChanged="ComboBoxProject_SelectionChanged"/>
-                                        <ProgressBar x:Name="projectsProgressBar"
+                                            <ProgressBar x:Name="projectsProgressBar"
                                                      Height="3"
                                                      Margin="1,0,1,1"
                                                      VerticalAlignment="Bottom"
                                                      IsHitTestVisible="False"
                                                      IsIndeterminate="True"
                                                      Visibility="Collapsed"/>
-                                    </Grid>
+                                        </Grid>
 
-                                    <TextBlock Grid.Row="2" Text="Definition" Style="{StaticResource DetailLabelStyle}"/>
-                                    <Grid Grid.Row="2" Grid.Column="1" Margin="4,2">
-                                        <ComboBox x:Name="comboBoxDefinition"
+                                        <TextBlock Grid.Row="2" Text="Definition" Style="{StaticResource DetailLabelStyle}"/>
+                                        <Grid Grid.Row="2" Grid.Column="1" Margin="4,2">
+                                            <ComboBox x:Name="comboBoxDefinition"
                                                   MinWidth="200"
                                                   IsEditable="True"
                                                   IsTextSearchEnabled="False"
@@ -636,23 +668,23 @@
                                                   DropDownClosed="ComboBoxDefinition_CommitEdit"
                                                   LostFocus="ComboBoxDefinition_CommitEdit"
                                                   SelectionChanged="ComboBoxDefinition_SelectionChanged"/>
-                                        <ProgressBar x:Name="definitionsProgressBar"
+                                            <ProgressBar x:Name="definitionsProgressBar"
                                                      Height="3"
                                                      Margin="1,0,1,1"
                                                      VerticalAlignment="Bottom"
                                                      IsHitTestVisible="False"
                                                      IsIndeterminate="True"
                                                      Visibility="Collapsed"/>
+                                        </Grid>
+
+                                        <TextBlock Grid.Row="3" Text="Artifact name" Style="{StaticResource DetailLabelStyle}"/>
+                                        <TextBox x:Name="textBoxArtifactName" Grid.Row="3" Grid.Column="1" Margin="4,2" MinWidth="200" TextChanged="AzureParameter_Changed"/>
+
+                                        <TextBlock Grid.Row="4" Text="Output folder" Style="{StaticResource DetailLabelStyle}"/>
+                                        <TextBox x:Name="textBoxOutputFilePath" Grid.Row="4" Grid.Column="1" Margin="4,2" MinWidth="200" TextChanged="AzureParameter_Changed"/>
+
                                     </Grid>
-
-                                    <TextBlock Grid.Row="3" Text="Artifact name" Style="{StaticResource DetailLabelStyle}"/>
-                                    <TextBox x:Name="textBoxArtifactName" Grid.Row="3" Grid.Column="1" Margin="4,2" MinWidth="200" TextChanged="AzureParameter_Changed"/>
-
-                                    <TextBlock Grid.Row="4" Text="Output folder" Style="{StaticResource DetailLabelStyle}"/>
-                                    <TextBox x:Name="textBoxOutputFilePath" Grid.Row="4" Grid.Column="1" Margin="4,2" MinWidth="200" TextChanged="AzureParameter_Changed"/>
-
-                                </Grid>
-                            </Expander>
+                                </Expander>
                             </StackPanel>
                             <ProgressBar x:Name="packagesProgressBar"
                                          Grid.Row="2"
@@ -719,32 +751,32 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="Build" Binding="{Binding BuildNumber}" Width="*" IsReadOnly="True" ElementStyle="{StaticResource CellTextStyle}"/>
-                                    <DataGridTemplateColumn Header="Branch" SortMemberPath="SourceBranch" Width="160">
-                                                                            <DataGridTemplateColumn.CellTemplate>
-                                                                                <DataTemplate>
-                                                                                    <Grid>
-                                                                                        <Grid.ColumnDefinitions>
-                                                                                            <ColumnDefinition Width="Auto"/>
-                                                                                            <ColumnDefinition Width="*"/>
-                                                                                        </Grid.ColumnDefinitions>
-                                                                                        <Image Grid.Column="0" Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/git.png"/>
-                                                                                        <TextBlock Grid.Column="1" Text="{Binding SourceBranch, Converter={StaticResource BranchNameConverter}, Mode=OneWay}" Style="{StaticResource CellTextStyle}"/>
-                                                                                    </Grid>
-                                                                                </DataTemplate>
-                                                                            </DataGridTemplateColumn.CellTemplate>
-                                                                        </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="Status" Binding="{Binding Converter={StaticResource BuildStatusConverter}, Mode=OneWay}" SortMemberPath="Result" Width="160" IsReadOnly="True" ElementStyle="{StaticResource CellTextStyle}"/>
-                                    <DataGridTextColumn Header="Date" Binding="{Binding FinishTime, StringFormat=\{0:g\}}" SortMemberPath="FinishTime" Width="150" IsReadOnly="True" ElementStyle="{StaticResource CellTextStyle}"/>
+                                    <DataGridTextColumn Header="Build" HeaderTemplate="{StaticResource ColumnFilterHeaderTemplate}" Binding="{Binding BuildNumber}" Width="*" IsReadOnly="True" ElementStyle="{StaticResource CellTextStyle}"/>
+                                    <DataGridTemplateColumn Header="Branch" HeaderTemplate="{StaticResource ColumnFilterHeaderTemplate}" SortMemberPath="SourceBranch" Width="180">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Image Grid.Column="0" Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/git.png"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding SourceBranch, Converter={StaticResource BranchNameConverter}, Mode=OneWay}" Style="{StaticResource CellTextStyle}"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Status" HeaderTemplate="{StaticResource ColumnFilterHeaderTemplate}" Binding="{Binding Converter={StaticResource BuildStatusConverter}, Mode=OneWay}" SortMemberPath="Result" Width="160" IsReadOnly="True" ElementStyle="{StaticResource CellTextStyle}"/>
+                                    <DataGridTextColumn Header="Date" HeaderTemplate="{StaticResource ColumnFilterHeaderTemplate}" Binding="{Binding FinishTime, StringFormat=\{0:g\}}" SortMemberPath="FinishTime" Width="170" IsReadOnly="True" ElementStyle="{StaticResource CellTextStyle}"/>
                                     <DataGridTemplateColumn Header="" Width="152" CanUserSort="False" CanUserResize="False">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Grid Margin="4,2" Width="143">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <Button Content="{Binding}"
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Button Content="{Binding}"
                                                         Margin="0,0,1,0"
                                                         Padding="6,0"
                                                         Width="120"
@@ -754,70 +786,70 @@
                                                         VerticalContentAlignment="Center"
                                                         HorizontalContentAlignment="Center"
                                                         Click="ButtonDownload_Click">
-                                                    <Button.ContentTemplate>
-                                                        <DataTemplate>
-                                                            <Grid>
-                                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                                    <Image x:Name="downloadIcon"
+                                                        <Button.ContentTemplate>
+                                                            <DataTemplate>
+                                                                <Grid>
+                                                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                        <Image x:Name="downloadIcon"
                                                                            Style="{StaticResource CellIconStyle}"
                                                                            Source="/AcuTools.Shared;component/Images/download.png"
                                                                            RenderOptions.BitmapScalingMode="HighQuality"/>
-                                                                    <TextBlock x:Name="downloadText" Text="Download" VerticalAlignment="Center"/>
-                                                                </StackPanel>
-                                                                <ProgressBar x:Name="downloadIndicator"
+                                                                        <TextBlock x:Name="downloadText" Text="Download" VerticalAlignment="Center"/>
+                                                                    </StackPanel>
+                                                                    <ProgressBar x:Name="downloadIndicator"
                                                                              IsIndeterminate="True"
                                                                              Height="3"
                                                                              VerticalAlignment="Bottom"
                                                                              Margin="0,0,0,-4"
                                                                              Visibility="Collapsed"/>
-                                                            </Grid>
-                                                            <DataTemplate.Triggers>
-                                                                <!-- Declared before the downloading trigger so that "Cancel" wins while the package is being downloaded. -->
-                                                                <DataTrigger Value="True">
-                                                                    <DataTrigger.Binding>
-                                                                        <MultiBinding Converter="{StaticResource PackageDownloadedConverter}">
-                                                                            <Binding/>
-                                                                            <Binding Path="OutputFolder" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
-                                                                            <Binding Path="PackageStateVersion" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
-                                                                        </MultiBinding>
-                                                                    </DataTrigger.Binding>
-                                                                    <Setter TargetName="downloadText" Property="Text" Value="Install"/>
-                                                                </DataTrigger>
-                                                                <DataTrigger Value="True">
-                                                                    <DataTrigger.Binding>
-                                                                        <MultiBinding Converter="{StaticResource BuildIdMatchConverter}">
-                                                                            <Binding Path="Id"/>
-                                                                            <Binding Path="DownloadingBuildId" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
-                                                                        </MultiBinding>
-                                                                    </DataTrigger.Binding>
-                                                                    <Setter TargetName="downloadIndicator" Property="Visibility" Value="Visible"/>
-                                                                    <Setter TargetName="downloadIcon" Property="Visibility" Value="Collapsed"/>
-                                                                    <Setter TargetName="downloadText" Property="Text" Value="Cancel"/>
-                                                                </DataTrigger>
-                                                            </DataTemplate.Triggers>
-                                                        </DataTemplate>
-                                                    </Button.ContentTemplate>
-                                                    <!-- No local Style here: a Style with BasedOn="{StaticResource {x:Type Button}}" would not see the host's button style. -->
-                                                    <Button.IsEnabled>
-                                                        <MultiBinding Converter="{StaticResource DownloadButtonStateConverter}">
-                                                            <Binding Path="CanDownload" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
-                                                            <Binding Path="Id"/>
-                                                            <Binding Path="DownloadingBuildId" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
-                                                            <Binding Path="Status"/>
-                                                            <Binding Path="Result"/>
-                                                        </MultiBinding>
-                                                    </Button.IsEnabled>
-                                                    <Button.ToolTip>
-                                                        <MultiBinding Converter="{StaticResource DownloadButtonStateConverter}" ConverterParameter="ToolTip">
-                                                            <Binding Path="CanDownload" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
-                                                            <Binding Path="Id"/>
-                                                            <Binding Path="DownloadingBuildId" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
-                                                            <Binding Path="Status"/>
-                                                            <Binding Path="Result"/>
-                                                        </MultiBinding>
-                                                    </Button.ToolTip>
-                                                </Button>
-                                                <Button Grid.Column="1"
+                                                                </Grid>
+                                                                <DataTemplate.Triggers>
+                                                                    <!-- Declared before the downloading trigger so that "Cancel" wins while the package is being downloaded. -->
+                                                                    <DataTrigger Value="True">
+                                                                        <DataTrigger.Binding>
+                                                                            <MultiBinding Converter="{StaticResource PackageDownloadedConverter}">
+                                                                                <Binding/>
+                                                                                <Binding Path="OutputFolder" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
+                                                                                <Binding Path="PackageStateVersion" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
+                                                                            </MultiBinding>
+                                                                        </DataTrigger.Binding>
+                                                                        <Setter TargetName="downloadText" Property="Text" Value="Install"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Value="True">
+                                                                        <DataTrigger.Binding>
+                                                                            <MultiBinding Converter="{StaticResource BuildIdMatchConverter}">
+                                                                                <Binding Path="Id"/>
+                                                                                <Binding Path="DownloadingBuildId" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
+                                                                            </MultiBinding>
+                                                                        </DataTrigger.Binding>
+                                                                        <Setter TargetName="downloadIndicator" Property="Visibility" Value="Visible"/>
+                                                                        <Setter TargetName="downloadIcon" Property="Visibility" Value="Collapsed"/>
+                                                                        <Setter TargetName="downloadText" Property="Text" Value="Cancel"/>
+                                                                    </DataTrigger>
+                                                                </DataTemplate.Triggers>
+                                                            </DataTemplate>
+                                                        </Button.ContentTemplate>
+                                                        <!-- No local Style here: a Style with BasedOn="{StaticResource {x:Type Button}}" would not see the host's button style. -->
+                                                        <Button.IsEnabled>
+                                                            <MultiBinding Converter="{StaticResource DownloadButtonStateConverter}">
+                                                                <Binding Path="CanDownload" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
+                                                                <Binding Path="Id"/>
+                                                                <Binding Path="DownloadingBuildId" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
+                                                                <Binding Path="Status"/>
+                                                                <Binding Path="Result"/>
+                                                            </MultiBinding>
+                                                        </Button.IsEnabled>
+                                                        <Button.ToolTip>
+                                                            <MultiBinding Converter="{StaticResource DownloadButtonStateConverter}" ConverterParameter="ToolTip">
+                                                                <Binding Path="CanDownload" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
+                                                                <Binding Path="Id"/>
+                                                                <Binding Path="DownloadingBuildId" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
+                                                                <Binding Path="Status"/>
+                                                                <Binding Path="Result"/>
+                                                            </MultiBinding>
+                                                        </Button.ToolTip>
+                                                    </Button>
+                                                    <Button Grid.Column="1"
                                                         Content="&#x25BE;"
                                                         Padding="0"
                                                         MinWidth="22"
@@ -827,16 +859,16 @@
                                                         HorizontalContentAlignment="Center"
                                                         ToolTip="More package actions"
                                                         Click="ButtonDownloadMenu_Click">
-                                                    <Button.IsEnabled>
-                                                        <MultiBinding Converter="{StaticResource DownloadButtonStateConverter}" ConverterParameter="Menu">
-                                                            <Binding Path="CanDownload" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
-                                                            <Binding Path="Id"/>
-                                                            <Binding Path="DownloadingBuildId" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
-                                                            <Binding Path="Status"/>
-                                                            <Binding Path="Result"/>
-                                                        </MultiBinding>
-                                                    </Button.IsEnabled>
-                                                </Button>
+                                                        <Button.IsEnabled>
+                                                            <MultiBinding Converter="{StaticResource DownloadButtonStateConverter}" ConverterParameter="Menu">
+                                                                <Binding Path="CanDownload" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
+                                                                <Binding Path="Id"/>
+                                                                <Binding Path="DownloadingBuildId" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
+                                                                <Binding Path="Status"/>
+                                                                <Binding Path="Result"/>
+                                                            </MultiBinding>
+                                                        </Button.IsEnabled>
+                                                    </Button>
                                                 </Grid>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>

@@ -10,7 +10,6 @@ namespace AcuTools.Services
         private IEnumerable<ICleanupService> _cleanupServices { get; set; }
         private IEnumerable<IISApp> _apps = new List<IISApp>();
         public CleanupParameters CleanupParameters { get; set; } = new CleanupParameters();
-        public FilterParameters FilterParameters { get; set; } = new FilterParameters();
 
         /// <summary>
         /// Creates a manager that scans and cleans up with <paramref name="cleanupServices"/>, in the given order.
@@ -44,33 +43,6 @@ namespace AcuTools.Services
             return this;
         }
 
-        public IAppsCollection Filter()
-        {
-            var apps = _apps
-                .Where(x => (FilterParameters.ShowActiveApps && x.Active) || (FilterParameters.ShowJunk && !x.Active))
-                .Where(x => x.InstalledOn.Date <= FilterParameters.CutoffDate);
-
-            var result = new List<IISApp>();
-            foreach (var app in apps)
-            {
-                if (
-                    FilterParameters.ShowDatabases && !string.IsNullOrEmpty(app.DatabaseName) ||
-                    FilterParameters.ShowFiles && !string.IsNullOrEmpty(app.Path) ||
-                    FilterParameters.ShowAspTempFiles && !string.IsNullOrEmpty(app.AspTempFilesPath) ||
-                    FilterParameters.ShowSnapshots && !string.IsNullOrEmpty(app.SnapshotPath) ||
-                    FilterParameters.ShowCustomizations && !string.IsNullOrEmpty(app.CustomizationPath) ||
-                    FilterParameters.ShowBackups && !string.IsNullOrEmpty(app.BackupPath) ||
-                    FilterParameters.ShowRegistry && !string.IsNullOrEmpty(app.RegistryPath))
-                {
-                    result.Add(app);
-                }
-            }
-
-            _apps = result;
-
-            return this;
-        }
-
         public IAppsCollection OrderBy(Func<IISApp, object> keySelector)
         {
             _apps = _apps.OrderBy(keySelector);
@@ -92,10 +64,12 @@ namespace AcuTools.Services
             return _apps.ToList();
         }
 
-        public void Cleanup(CancellationToken cancellationToken = default)
+        /// <summary>Cleans up exactly the given apps (for example the rows of a filtered grid) with the options in <see cref="CleanupParameters"/>.</summary>
+        public void Cleanup(IEnumerable<IISApp> apps, CancellationToken cancellationToken = default)
         {
             // Every service must work on the same parameters, even if CleanupParameters is replaced mid-cleanup.
             var parameters = CleanupParameters;
+            parameters.Apps = apps.ToList();
             var iisService = _cleanupServices.OfType<IISManager>().FirstOrDefault();
 
             iisService?.Stop();

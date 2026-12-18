@@ -101,6 +101,9 @@ namespace AcuToolsWPF
         public void ShowMessage(string message, string title)
             => ThemedMessageBox.Inform(this, message, title);
 
+        public void ShowWarning(string message, string title)
+            => ThemedMessageBox.Inform(this, message, title, warning: true);
+
         // Window-level shortcuts must work even when focus is outside the view.
         private void Window_KeyDown(object sender, KeyEventArgs e) => view.HandleKeyDown(sender, e);
     }
