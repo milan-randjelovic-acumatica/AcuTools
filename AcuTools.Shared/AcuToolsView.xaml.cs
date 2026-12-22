@@ -79,6 +79,15 @@ namespace AcuTools.Shared
             private set => SetValue(CanCleanProperty, value);
         }
 
+        public static readonly DependencyProperty CleaningAppProperty = DependencyProperty.Register(nameof(CleaningApp), typeof(IISApp), typeof(AcuToolsView), new PropertyMetadata(null));
+
+        /// <summary>The instance whose row Clean button started the running cleanup, or null.</summary>
+        public IISApp? CleaningApp
+        {
+            get => (IISApp?)GetValue(CleaningAppProperty);
+            private set => SetValue(CleaningAppProperty, value);
+        }
+
         public static readonly DependencyProperty DownloadingBuildIdProperty = DependencyProperty.Register(nameof(DownloadingBuildId), typeof(int?), typeof(AcuToolsView), new PropertyMetadata(null));
 
         /// <summary>Id of the build whose package is being downloaded, or null when no download is running.</summary>
@@ -697,22 +706,33 @@ namespace AcuTools.Shared
             }
 
             // The running button turns into Cancel; everything else is locked until the cleanup ends.
+            // A row's own Clean button is the running one for a single instance, so both toolbar buttons are just disabled then.
+            bool fromRow = singleApp != null;
             var runningButton = allPages ? buttonCleanAll : buttonClean;
             var otherButton = allPages ? buttonClean : buttonCleanAll;
             var runningText = allPages ? cleanAllText : cleanText;
             var originalText = runningText.Text;
             var indicator = allPages ? cleanAllIndicator : cleanIndicator;
+            var originalToolTip = allPages ? "Clean all listed instances" : "Clean the selected instances";
 
             CanClean = false;
-            otherButton.IsEnabled = false;
+            CleaningApp = singleApp;
             expanderOptions.IsEnabled = false;
             cardFilter.IsEnabled = false;
-            runningText.Text = "Cancel";
-            runningButton.ToolTip = "Cancel the cleanup";
-            indicator.Visibility = Visibility.Visible;
-            _progressHandler.Report($"Deleting {count} app(s)...");
+            if (fromRow)
+            {
+                buttonClean.IsEnabled = false;
+                buttonCleanAll.IsEnabled = false;
+            }
+            else
+            {
+                otherButton.IsEnabled = false;
+                runningText.Text = "Cancel";
+                runningButton.ToolTip = "Cancel the cleanup";
+                indicator.Visibility = Visibility.Visible;
+            }
 
-            var originalToolTip = allPages ? "Clean all listed instances" : "Clean the selected instances";
+            _progressHandler.Report($"Deleting {count} app(s)...");
 
             using (var cts = new CancellationTokenSource())
             {
@@ -738,8 +758,10 @@ namespace AcuTools.Shared
                     indicator.Visibility = Visibility.Collapsed;
                     runningText.Text = originalText;
                     runningButton.ToolTip = originalToolTip;
+                    CleaningApp = null;
                     CanClean = true;
-                    otherButton.IsEnabled = true;
+                    buttonClean.IsEnabled = true;
+                    buttonCleanAll.IsEnabled = true;
                     expanderOptions.IsEnabled = true;
                     cardFilter.IsEnabled = true;
                 }
@@ -1447,8 +1469,18 @@ namespace AcuTools.Shared
 
         private async void ButtonRemoveInstance_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button { DataContext: IISApp app } && _cleanCts == null)
+            if (sender is not Button { DataContext: IISApp app })
+                return;
+
+            if (_cleanCts != null)
+            {
+                if (ReferenceEquals(app, CleaningApp))
+                    _cleanCts.Cancel();
+            }
+            else
+            {
                 await DeleteSelectedAppsAsync(singleApp: app);
+            }
         }
 
         private async void ButtonCleanAll_Click(object sender, RoutedEventArgs e)

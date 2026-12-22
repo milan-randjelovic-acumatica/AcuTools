@@ -19,6 +19,9 @@
         <converters:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibilityConverter"/>
         <converters:VisibilityToBooleanConverter x:Key="VisibilityToBooleanConverter"/>
         <converters:BuildIdMatchConverter x:Key="BuildIdMatchConverter"/>
+        <converters:CleanRowButtonStateConverter x:Key="CleanRowButtonStateConverter"/>
+        <converters:ReferenceMatchConverter x:Key="ReferenceMatchConverter"/>
+        <converters:AnyVisibleConverter x:Key="AnyVisibleConverter"/>
         <converters:DownloadButtonStateConverter x:Key="DownloadButtonStateConverter"/>
         <converters:PackageDownloadedConverter x:Key="PackageDownloadedConverter"/>
         <converters:BuildStatusConverter x:Key="BuildStatusConverter"/>
@@ -447,6 +450,7 @@
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Button Tag="RemoveInstanceButton"
+                                                        Content="{Binding}"
                                                         Margin="4,2"
                                                         Padding="6,0"
                                                         HorizontalAlignment="Left"
@@ -455,14 +459,49 @@
                                                         VerticalContentAlignment="Center"
                                                         HorizontalContentAlignment="Center"
                                                         ToolTip="Clean this instance"
-                                                        IsEnabled="{Binding CanClean, RelativeSource={RelativeSource AncestorType={x:Type local:AcuToolsView}}}"
                                                         Click="ButtonRemoveInstance_Click">
-                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                        <Image Style="{StaticResource CellIconStyle}"
-                                                               Source="/AcuTools.Shared;component/Images/delete.png"
-                                                               RenderOptions.BitmapScalingMode="HighQuality"/>
-                                                        <TextBlock Text="Remove" VerticalAlignment="Center"/>
-                                                    </StackPanel>
+                                                    <Button.IsEnabled>
+                                                        <MultiBinding Converter="{StaticResource CleanRowButtonStateConverter}">
+                                                            <Binding Path="CanClean" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
+                                                            <Binding/>
+                                                            <Binding Path="CleaningApp" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
+                                                        </MultiBinding>
+                                                    </Button.IsEnabled>
+                                                    <Button.ContentTemplate>
+                                                        <DataTemplate>
+                                                            <Grid>
+                                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                    <Image x:Name="cleanRowIcon"
+                                                                           Style="{StaticResource CellIconStyle}"
+                                                                           Source="/AcuTools.Shared;component/Images/delete.png"
+                                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                                    <TextBlock x:Name="cleanRowText" Text="Clean" VerticalAlignment="Center"/>
+                                                                </StackPanel>
+                                                                <ProgressBar x:Name="cleanRowIndicator"
+                                                                             IsIndeterminate="True"
+                                                                             Height="3"
+                                                                             VerticalAlignment="Bottom"
+                                                                             Margin="0,0,0,-4"
+                                                                             Background="Transparent"
+                                                                             BorderThickness="0"
+                                                                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                                                             Visibility="Collapsed"/>
+                                                            </Grid>
+                                                            <DataTemplate.Triggers>
+                                                                <DataTrigger Value="True">
+                                                                    <DataTrigger.Binding>
+                                                                        <MultiBinding Converter="{StaticResource ReferenceMatchConverter}">
+                                                                            <Binding/>
+                                                                            <Binding Path="CleaningApp" RelativeSource="{RelativeSource AncestorType={x:Type local:AcuToolsView}}"/>
+                                                                        </MultiBinding>
+                                                                    </DataTrigger.Binding>
+                                                                    <Setter TargetName="cleanRowIndicator" Property="Visibility" Value="Visible"/>
+                                                                    <Setter TargetName="cleanRowIcon" Property="Visibility" Value="Collapsed"/>
+                                                                    <Setter TargetName="cleanRowText" Property="Text" Value="Cancel"/>
+                                                                </DataTrigger>
+                                                            </DataTemplate.Triggers>
+                                                        </DataTemplate>
+                                                    </Button.ContentTemplate>
                                                 </Button>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
@@ -615,7 +654,24 @@
                                                  Visibility="Collapsed"/>
                                     </Grid>
                                 </Grid>
-                                <Expander Header="Additional settings" IsExpanded="False" Margin="0,0,0,6">
+                                <Expander IsExpanded="False" Margin="0,0,0,6">
+                                    <Expander.Header>
+                                        <Grid>
+                                            <TextBlock Text="Additional settings" VerticalAlignment="Center"/>
+                                            <ProgressBar Height="3"
+                                                         VerticalAlignment="Bottom"
+                                                         Margin="0,0,0,-3"
+                                                         IsHitTestVisible="False"
+                                                         IsIndeterminate="True">
+                                                <ProgressBar.Visibility>
+                                                    <MultiBinding Converter="{StaticResource AnyVisibleConverter}">
+                                                        <Binding Path="Visibility" ElementName="projectsProgressBar"/>
+                                                        <Binding Path="Visibility" ElementName="definitionsProgressBar"/>
+                                                    </MultiBinding>
+                                                </ProgressBar.Visibility>
+                                            </ProgressBar>
+                                        </Grid>
+                                    </Expander.Header>
                                     <Grid Margin="0,4,0,0">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto"/>

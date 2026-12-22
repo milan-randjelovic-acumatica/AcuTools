@@ -261,7 +261,7 @@
                             <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource VsHoverBorderBrush}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Foreground" Value="{DynamicResource VsDisabledBrush}"/>
+                            <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.5"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
