@@ -51,32 +51,4 @@ namespace UnitTests
             }
         }
     }
-
-    internal sealed class FakeCleanupService : ICleanupService
-    {
-        private readonly IEnumerable<IISApp> _appsForCleanup;
-
-        public FakeCleanupService(params IISApp[] appsForCleanup)
-        {
-            _appsForCleanup = appsForCleanup;
-        }
-
-        public List<CleanupParameters> GetAppsForCleanupCalls { get; } = new List<CleanupParameters>();
-        public List<CleanupParameters> CleanupCalls { get; } = new List<CleanupParameters>();
-        public Action? OnCleanup { get; set; }
-
-        public IEnumerable<IISApp> GetAllApps() => _appsForCleanup;
-
-        public IEnumerable<IISApp> GetAppsForCleanup(CleanupParameters cleanupParameters)
-        {
-            GetAppsForCleanupCalls.Add(cleanupParameters);
-            return _appsForCleanup;
-        }
-
-        public void Cleanup(CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
-        {
-            CleanupCalls.Add(cleanupParameters);
-            OnCleanup?.Invoke();
-        }
-    }
 }

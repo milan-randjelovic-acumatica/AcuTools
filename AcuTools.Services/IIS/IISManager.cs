@@ -116,17 +116,18 @@ namespace AcuTools.Services.IIS
 
         /// <summary>
         /// Gets the IIS applications that can be cleaned up, which are all the applications returned by <see cref="GetAllApps"/>.
+        /// <paramref name="existingApps"/> is not used.
         /// </summary>
-        public IEnumerable<IISApp> GetAppsForCleanup(CleanupParameters cleanupParameters)
+        public IEnumerable<IISApp> GetAppsInfo(IEnumerable<IISApp> existingApps)
         {
             return GetAllApps();
         }
 
         /// <summary>
-        /// Removes the IIS applications of the apps in <paramref name="cleanupParameters"/> from every site. IIS is stopped while the changes are made and started again afterwards.
-        /// Does nothing unless IIS app cleanup is enabled.
+        /// Removes the IIS applications of <paramref name="apps"/> from every site. IIS is stopped while the changes are made and started again afterwards.
+        /// Does nothing unless IIS app cleanup is enabled in <paramref name="cleanupParameters"/>.
         /// </summary>
-        public void Cleanup(CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
+        public void Cleanup(IEnumerable<IISApp> apps, CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
         {
             if (!cleanupParameters.CleanupIISApps)
                 return;
@@ -139,7 +140,7 @@ namespace AcuTools.Services.IIS
                 foreach (var site in serverManager.Sites)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var appsToRemove = FindAppsToRemove(site, cleanupParameters.Apps);
+                    var appsToRemove = FindAppsToRemove(site, apps);
                     int i = 1;
                     foreach (var app in appsToRemove)
                     {

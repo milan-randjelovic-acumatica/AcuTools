@@ -5,7 +5,6 @@
 
 using System.Diagnostics.CodeAnalysis;
 
-[assembly: SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "<Pending>", Scope = "member", Target = "~M:AcuTools.Services.AcuManager.Cleanup(AcuTools.Services.CleanupParameters)")]
 [assembly: SuppressMessage("Style", "IDE0063:Use simple 'using' statement", Justification = "<Pending>", Scope = "member", Target = "~M:AcuTools.Services.Registry.RegistryManager.Cleanup(AcuTools.Services.CleanupParameters)")]
 [assembly: SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "<Pending>", Scope = "member", Target = "~M:AcuTools.Services.Registry.RegistryManager.Cleanup(AcuTools.Services.CleanupParameters)")]
 [assembly: SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "<Pending>", Scope = "member", Target = "~M:AcuTools.Services.Registry.RegistryManager.GetAllApps~System.Collections.Generic.IEnumerable{AcuTools.Services.IISApp}")]

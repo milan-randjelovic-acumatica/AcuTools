@@ -572,12 +572,53 @@
                                                 </DockPanel>
                                                 <Button Grid.Row="4" Grid.Column="2" Tag="SnapshotPath" Content="Open in Explorer" Margin="8,2,4,2" Padding="10,2" Height="{DynamicResource AcuInlineButtonHeight}" VerticalAlignment="Center" Click="DetailOpen_Click"/>
 
-                                                <StackPanel Grid.Row="5" Orientation="Horizontal">
+                                                <StackPanel Grid.Row="5" Orientation="Horizontal" Background="Transparent">
+                                                    <StackPanel.Style>
+                                                        <Style TargetType="{x:Type StackPanel}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsDatabaseShared}" Value="True">
+                                                                    <Setter Property="ToolTip" Value="The database belongs to a different instance"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </StackPanel.Style>
                                                     <Image Style="{StaticResource CellIconStyle}" Source="/AcuTools.Shared;component/Images/database.png"/>
                                                     <TextBlock Text="Database" Style="{StaticResource DetailLabelStyle}"/>
                                                 </StackPanel>
-                                                <DockPanel Grid.Row="5" Grid.Column="1" Style="{StaticResource DetailValueStyle}">
-                                                    <TextBlock Text="{Binding Database}" Style="{StaticResource CellTextStyle}"/>
+                                                <DockPanel Grid.Row="5" Grid.Column="1">
+                                                    <DockPanel.Style>
+                                                        <Style TargetType="{x:Type DockPanel}" BasedOn="{StaticResource DetailValueStyle}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsDatabaseShared}" Value="True">
+                                                                    <Setter Property="ToolTip" Value="The database belongs to a different instance"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </DockPanel.Style>
+                                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Database}">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource CellTextStyle}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsDatabaseShared}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <TextBlock Text="&#x26A0;" Margin="4,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource SystemFillColorCautionBrush}">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="{x:Type TextBlock}">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsDatabaseShared}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
                                                 </DockPanel>
 
                                                 <StackPanel Grid.Row="6" Orientation="Horizontal">

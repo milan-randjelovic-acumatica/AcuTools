@@ -1,7 +1,5 @@
 using AcuTools.Models;
-using AcuTools.Shared.Converters;
 using AcuTools.Services.Common;
-using AcuTools.Services;
 using AcuTools.Services.Azure;
 using AcuTools.Services.Updates;
 using Microsoft.TeamFoundation.Build.WebApi;
@@ -18,6 +16,7 @@ using AcuTools.Services.Database;
 using AcuTools.Services.IIS;
 using AcuTools.Services.Registry;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AcuTools.Shared
 {
@@ -51,9 +50,10 @@ namespace AcuTools.Shared
         private readonly ServiceProvider _serviceProvider;
         private bool _isLoadingUserSettings;
 
-        private string UserSettingsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), typeof(AcuManager).Name, $"UserSettings.xml");
+        private string UserSettingsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AcuManager", $"UserSettings.xml");
 
-        private readonly AcuManager _acuManager;
+        private CleanupParameters CleanupParameters { get; set; } = new CleanupParameters();
+
         private readonly IISManager _iisManager;
         private readonly DatabaseManager _databaseManager;
         private readonly FileSystemManager _fileSystemManager;
@@ -148,15 +148,14 @@ namespace AcuTools.Shared
             var services = new ServiceCollection();
             services.AddSingleton(_progressHandler);
 
-            // The registration order of the cleanup services is the order in which AcuManager cleans up.
+            // The registration order of the cleanup services is the order in which cleanup runs.
             AddCleanupService<IISManager>(services);
             AddCleanupService<FileSystemManager>(services);
             AddCleanupService<DatabaseManager>(services);
             AddCleanupService<RegistryManager>(services);
+            AddUtilityService<WebConfigManager>(services);
 
-            services.AddSingleton<WebConfigManager>();
             services.AddSingleton<AzureDevOpsManager>();
-            services.AddSingleton<AcuManager>();
 
             _serviceProvider = services.BuildServiceProvider();
             _iisManager = _serviceProvider.GetRequiredService<IISManager>();
@@ -165,18 +164,24 @@ namespace AcuTools.Shared
             _registryManager = _serviceProvider.GetRequiredService<RegistryManager>();
             _webConfigManager = _serviceProvider.GetRequiredService<WebConfigManager>();
             _azureDevOpsManager = _serviceProvider.GetRequiredService<AzureDevOpsManager>();
-            _acuManager = _serviceProvider.GetRequiredService<AcuManager>();
 
             textBoxOutputFilePath.TextChanged += (s, e) => OutputFolder = textBoxOutputFilePath.Text;
         }
 
-        #region #Methods
-
-        private static void AddCleanupService<T>(IServiceCollection services) where T : class, ICleanupService
+        private void AddCleanupService<T>(IServiceCollection services) where T : class, ICleanupService
         {
             services.AddSingleton<T>();
             services.AddSingleton<ICleanupService>(provider => provider.GetRequiredService<T>());
+            services.AddSingleton<IUtilityService>(provider => provider.GetRequiredService<T>());
         }
+
+        private void AddUtilityService<T>(IServiceCollection services) where T : class, IUtilityService
+        {
+            services.AddSingleton<T>();
+            services.AddSingleton<IUtilityService>(provider => provider.GetRequiredService<T>());
+        }
+
+        #region #Methods
 
         public static void HandleError(string message)
         {
@@ -264,6 +269,64 @@ namespace AcuTools.Shared
             }
         }
 
+        /// <summary>
+        /// Scans every cleanup service and merges the results into one list, distinct by instance name, ordered by instance name and numbered from 1.
+        /// </summary>
+        private List<IISApp> GetAllInstances()
+        {
+            // The scan works on its own list: a scan overlapping a pending or running cleanup would
+            // otherwise add every discovered database and registry entry to the apps that get deleted.
+            var scannedApps = new List<IISApp>();
+
+            var cleanupServices = _serviceProvider.GetServices<IUtilityService>().ToList();
+            foreach (var cleanupService in cleanupServices)
+            {
+                var appsForCleanup = cleanupService?.GetAppsInfo(scannedApps) ?? Enumerable.Empty<IISApp>();
+                if (appsForCleanup.Any())
+                {
+                    scannedApps = scannedApps
+                        .Concat(appsForCleanup)
+                        .GroupBy(x => x.InstanceName)
+                        .Select(g => g.First())
+                        .ToList();
+                }
+            }
+
+            var apps = scannedApps.OrderBy(x => x.InstanceName).ToList();
+            for (int i = 0; i < apps.Count; i++)
+            {
+                apps[i].Id = i + 1;
+            }
+
+            return apps;
+        }
+
+        /// <summary>
+        /// Cleans up exactly <paramref name="apps"/> (for example the rows of a filtered grid) with every cleanup service, doing only what <paramref name="parameters"/> enables.
+        /// IIS is stopped while the services run and started again afterwards, even when the cleanup fails or is canceled.
+        /// </summary>
+        private void CleanupApps(IEnumerable<IISApp> apps, CleanupParameters parameters, CancellationToken cancellationToken = default)
+        {
+            var cleanupServices = _serviceProvider.GetServices<ICleanupService>().ToList();
+
+            var iisService = cleanupServices.OfType<IISManager>().FirstOrDefault();
+
+            iisService?.Stop();
+
+            try
+            {
+                foreach (var cleanupService in cleanupServices)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    cleanupService?.Cleanup(apps, parameters, cancellationToken);
+                }
+            }
+            finally
+            {
+                iisService?.Start();
+            }
+        }
+
         private async Task RefreshAppList()
         {
             if (!IsLoaded)
@@ -275,11 +338,7 @@ namespace AcuTools.Shared
             await _appRefreshLock.WaitAsync();
             try
             {
-                _allApps = await Task.Run(() => _acuManager
-                    .GetAllInstances()
-                    .OrderBy(x => x.InstanceName)
-                    .AddRowNumbers()
-                    .ToList());
+                _allApps = await Task.Run(GetAllInstances);
 
                 ApplyInstanceFilter();
                 _progressHandler.Report($"{_allApps.Count} instance(s) loaded.");
@@ -625,7 +684,6 @@ namespace AcuTools.Shared
             var apps = singleApp != null ? new List<IISApp> { singleApp }
                 : allPages ? _filteredApps.ToList()
                 : dataGrid.SelectedItems.OfType<IISApp>().ToList();
-            _acuManager.CleanupParameters.Apps = apps;
             return apps;
         }
 
@@ -646,7 +704,7 @@ namespace AcuTools.Shared
 
         private void SetCleanupParameters()
         {
-            _acuManager.CleanupParameters = new CleanupParameters
+            CleanupParameters = new CleanupParameters
             {
                 CleanupIISApps = checkBoxCleanupIISApps.IsChecked == true,
                 CleanupFiles = checkBoxCleanupFiles.IsChecked == true,
@@ -682,12 +740,31 @@ namespace AcuTools.Shared
         private bool Confirm(string message, string title)
             => Host?.Confirm(message, title) == true;
 
+        private static string BuildDeleteConfirmation(IReadOnlyCollection<IISApp> apps, CleanupParameters parameters)
+        {
+            var message = $"Delete {apps.Count} selected app(s)?";
+            if (!parameters.CleanupDatabases)
+                return message;
+
+            const int maxListed = 10;
+            var sharedDatabaseApps = apps.Where(a => a.IsDatabaseShared).ToList();
+            if (sharedDatabaseApps.Count == 0)
+                return message;
+
+            var listed = sharedDatabaseApps.Take(maxListed).Select(a => $"Instance: {a.InstanceName}    Database: {a.DatabaseName}");
+            var more = sharedDatabaseApps.Count > maxListed ? $"\n  … and {sharedDatabaseApps.Count - maxListed} more" : string.Empty;
+            return $"{message}\n\nWarning: the database of the following instance(s) belongs to a different instance. " +
+                   $"Deleting it can break that instance:\n\n{string.Join("\n", listed)}{more}";
+        }
+
         private async Task DeleteSelectedAppsAsync(bool allPages = false, IISApp? singleApp = null)
         {
             if (_cleanCts != null)
                 return;
 
             var appsToClean = FilterSelectedApps(allPages, singleApp);
+            // Captured so a later parameter refresh cannot change the options of a running cleanup.
+            var cleanupParameters = CleanupParameters;
 
             if (appsToClean.Count == 0)
             {
@@ -699,7 +776,7 @@ namespace AcuTools.Shared
             }
 
             int count = appsToClean.Count;
-            if (!Confirm($"Delete {count} selected app(s)?", "Confirm delete"))
+            if (!Confirm(BuildDeleteConfirmation(appsToClean, cleanupParameters), "Confirm delete"))
             {
                 statusLabel.Text = "Delete canceled.";
                 return;
@@ -739,7 +816,7 @@ namespace AcuTools.Shared
                 _cleanCts = cts;
                 try
                 {
-                    await Task.Run(() => _acuManager.Cleanup(appsToClean, cts.Token));
+                    await Task.Run(() => CleanupApps(appsToClean, cleanupParameters, cts.Token));
                     _progressHandler.Report($"Deleted {count} app(s).");
                     await RefreshAppList();
                 }
@@ -912,89 +989,87 @@ namespace AcuTools.Shared
 
         private void ResetPassword(bool showWarning = true)
         {
-            FilterSelectedApps();
+            var apps = FilterSelectedApps();
 
             if (showWarning)
             {
-                int count = _acuManager.CleanupParameters.Apps.Count();
+                int count = apps.Count;
                 if (Confirm(
                     $"This action will reset password for {count} selected instance(s). Are you sure you want to continue?",
                     "Confirm Action"))
                 {
-                    _databaseManager.ResetPassword(_acuManager.CleanupParameters);
+                    _databaseManager.ResetPassword(apps);
                 }
             }
             else
             {
-                _databaseManager.ResetPassword(_acuManager.CleanupParameters);
+                _databaseManager.ResetPassword(apps);
             }
         }
 
         private void EnableLegacyUI(bool showWarning = true)
         {
-            FilterSelectedApps();
+            var apps = FilterSelectedApps();
 
             if (showWarning)
             {
-                int count = _acuManager.CleanupParameters.Apps.Count();
+                int count = apps.Count;
                 if (Confirm(
                     $"This action will enable Legacy UI for {count} selected instance(s). Are you sure you want to continue?",
                     "Confirm Action"))
                 {
-                    _webConfigManager.EnableLegacyUI(_acuManager.CleanupParameters);
+                    _webConfigManager.EnableLegacyUI(apps);
                 }
             }
             else
             {
-                _webConfigManager.EnableLegacyUI(_acuManager.CleanupParameters);
+                _webConfigManager.EnableLegacyUI(apps);
             }
         }
 
         private void EnableModernUISwitch(bool showWarning = true)
         {
-            FilterSelectedApps();
+            var apps = FilterSelectedApps();
 
             if (showWarning)
             {
-                int count = _acuManager.CleanupParameters.Apps.Count();
+                int count = apps.Count;
                 if (Confirm(
                     $"This action will enable Modern UI switch for {count} selected instance(s). Are you sure you want to continue?",
                     "Confirm Action"))
                 {
-                    _webConfigManager.EnableModernUISwitch(_acuManager.CleanupParameters);
+                    _webConfigManager.EnableModernUISwitch(apps);
                 }
             }
             else
             {
-                _webConfigManager.EnableModernUISwitch(_acuManager.CleanupParameters);
+                _webConfigManager.EnableModernUISwitch(apps);
             }
         }
 
         private void ExtendSessionTimeout(bool showWarning = true)
         {
-            FilterSelectedApps();
+            var apps = FilterSelectedApps();
 
             if (showWarning)
             {
-                int count = _acuManager.CleanupParameters.Apps.Count();
+                int count = apps.Count;
                 if (Confirm(
                     $"This action will set session timeout to 1 day for {count} selected instance(s). Are you sure you want to continue?",
                     "Confirm Action"))
                 {
-                    _webConfigManager.ExtendSessionTimeout(_acuManager.CleanupParameters);
+                    _webConfigManager.ExtendSessionTimeout(apps);
                 }
             }
             else
             {
-                _webConfigManager.ExtendSessionTimeout(_acuManager.CleanupParameters);
+                _webConfigManager.ExtendSessionTimeout(apps);
             }
         }
 
         private void ApplyAllPatches()
         {
-            FilterSelectedApps();
-
-            int count = _acuManager.CleanupParameters.Apps.Count();
+            int count = FilterSelectedApps().Count;
             if (Confirm(
                 $"This action will apply all patches to {count} selected instance(s). Are you sure you want to continue?",
                 "Confirm Action"))

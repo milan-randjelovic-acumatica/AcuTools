@@ -100,10 +100,10 @@ namespace AcuTools.Services.Database
         }
 
         /// <summary>
-        /// Lists the non standard databases as cleanup candidates. A database matching the instance name of an app in <paramref name="cleanupParameters"/>
+        /// Lists the non standard databases as cleanup candidates. A database matching the instance name of an app in <paramref name="existingApps"/>
         /// updates and reuses that app; any other database is returned as a new app named after the database.
         /// </summary>
-        public IEnumerable<IISApp> GetAppsForCleanup(CleanupParameters cleanupParameters)
+        public IEnumerable<IISApp> GetAppsInfo(IEnumerable<IISApp> existingApps)
         {
             var result = new List<IISApp>();
 
@@ -112,7 +112,7 @@ namespace AcuTools.Services.Database
 
             foreach (var sqlDatabase in sqlDatabases)
             {
-                var existingApp = cleanupParameters.Apps.FirstOrDefault(app => app.InstanceName == sqlDatabase.DatabaseName);
+                var existingApp = existingApps.FirstOrDefault(app => app.InstanceName == sqlDatabase.DatabaseName);
                 if (existingApp != null)
                 {
                     existingApp.InstanceName = existingApp.InstanceName != string.Empty ? existingApp.InstanceName : sqlDatabase.DatabaseName;
@@ -147,10 +147,10 @@ namespace AcuTools.Services.Database
         }
 
         /// <summary>
-        /// Drops the database of every app in <paramref name="cleanupParameters"/> that has one, disconnecting other users first.
-        /// Does nothing unless database cleanup is enabled.
+        /// Drops the database of every app in <paramref name="apps"/> that has one, disconnecting other users first.
+        /// Does nothing unless database cleanup is enabled in <paramref name="cleanupParameters"/>.
         /// </summary>
-        public void Cleanup(CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
+        public void Cleanup(IEnumerable<IISApp> apps, CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
         {
             if (!cleanupParameters.CleanupDatabases)
             {
@@ -158,12 +158,12 @@ namespace AcuTools.Services.Database
             }
 
             int i = 1;
-            foreach (var iisApp in cleanupParameters.Apps)
+            foreach (var iisApp in apps)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!string.IsNullOrEmpty(iisApp.DatabaseName))
                 {
-                    _progressHandler?.Report($"Deleting SQL database {i++}/{cleanupParameters.Apps.Count()}: {iisApp.DatabaseName}");
+                    _progressHandler?.Report($"Deleting SQL database {i++}/{apps.Count()}: {iisApp.DatabaseName}");
                     using (var connection = new SqlConnection(iisApp.DatabaseConnectionString))
                     {
                         connection.Open();
@@ -178,17 +178,17 @@ namespace AcuTools.Services.Database
         }
 
         /// <summary>
-        /// Resets the password of the users in the database of every app in <paramref name="cleanupParameters"/> to <paramref name="newPassword"/>,
+        /// Resets the password of the users in the database of every app in <paramref name="apps"/> to <paramref name="newPassword"/>,
         /// relaxes the password policy, unlocks the accounts and deactivates scheduled automation and push notification hooks.
         /// </summary>
-        public void ResetPassword(CleanupParameters cleanupParameters, string newPassword = "123")
+        public void ResetPassword(IEnumerable<IISApp> apps, string newPassword = "123")
         {
             int i = 1;
-            foreach (var iisApp in cleanupParameters.Apps)
+            foreach (var iisApp in apps)
             {
                 if (!string.IsNullOrEmpty(iisApp.DatabaseName))
                 {
-                    _progressHandler?.Report($"Resetting password for SQL database {i++}/{cleanupParameters.Apps.Count()}: {iisApp.DatabaseName}");
+                    _progressHandler?.Report($"Resetting password for SQL database {i++}/{apps.Count()}: {iisApp.DatabaseName}");
                     using (var connection = new SqlConnection($"{iisApp.DatabaseConnectionString};Initial Catalog={iisApp.DatabaseName}"))
                     {
                         connection.Open();

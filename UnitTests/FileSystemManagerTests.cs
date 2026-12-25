@@ -21,7 +21,7 @@ namespace UnitTests
         [TestCleanup]
         public void Cleanup() => _temp.Dispose();
 
-        private static CleanupParameters Params(params IISApp[] apps) => new CleanupParameters { Apps = apps };
+        private static IISApp[] Params(params IISApp[] apps) => apps;
 
         private string CreateFolderWithFile(params string[] segments)
         {
@@ -30,11 +30,10 @@ namespace UnitTests
             return folder;
         }
 
-        private static CleanupParameters OnlyEnabled(IISApp app, Action<CleanupParameters> enable)
+        private static CleanupParameters OnlyEnabled(Action<CleanupParameters> enable)
         {
             var parameters = new CleanupParameters
             {
-                Apps = new[] { app },
                 CleanupFiles = false,
                 CleanupAspTemp = false,
                 CleanupSnapshots = false,
@@ -57,7 +56,7 @@ namespace UnitTests
             _temp.CreateSubDirectory("Orphan");
             var parameters = Params(new IISApp { InstanceName = "Existing", RootPath = _temp.Path });
 
-            var result = _manager.GetAppsForCleanup(parameters).ToList();
+            var result = _manager.GetAppsInfo(parameters).ToList();
 
             var orphan = result.Single(a => a.InstanceName == "Orphan");
             Assert.AreEqual(Path.Combine(_temp.Path, "Orphan"), orphan.Path);
@@ -73,7 +72,7 @@ namespace UnitTests
             var folder = _temp.CreateSubDirectory("Live");
             var live = new IISApp { InstanceName = "Live", RootPath = _temp.Path, Active = true };
 
-            var result = _manager.GetAppsForCleanup(Params(live)).ToList();
+            var result = _manager.GetAppsInfo(Params(live)).ToList();
 
             Assert.HasCount(1, result);
             Assert.AreSame(live, result[0]);
@@ -89,7 +88,7 @@ namespace UnitTests
             var installedOn = new DateTime(2020, 1, 2, 3, 4, 5);
             var live = new IISApp { InstanceName = "Live", RootPath = _temp.Path, InstalledOn = installedOn };
 
-            _manager.GetAppsForCleanup(Params(live)).ToList();
+            _manager.GetAppsInfo(Params(live)).ToList();
 
             Assert.AreEqual(installedOn, live.InstalledOn);
         }
@@ -102,7 +101,7 @@ namespace UnitTests
             _temp.CreateSubDirectory("Data");
             var parameters = Params(new IISApp { InstanceName = "Existing", RootPath = _temp.Path });
 
-            var result = _manager.GetAppsForCleanup(parameters).ToList();
+            var result = _manager.GetAppsInfo(parameters).ToList();
 
             CollectionAssert.AreEqual(new[] { "Existing" }, result.Select(a => a.InstanceName).ToList());
         }
@@ -114,7 +113,7 @@ namespace UnitTests
             var aspTemp = _temp.CreateSubDirectory("TemporaryAspFiles", "App1");
             var app = new IISApp { InstanceName = "App1", RootPath = _temp.Path };
 
-            _manager.GetAppsForCleanup(Params(app)).ToList();
+            _manager.GetAppsInfo(Params(app)).ToList();
 
             Assert.AreEqual(aspTemp, app.AspTempFilesPath);
         }
@@ -125,7 +124,7 @@ namespace UnitTests
             var snapshot = _temp.CreateSubDirectory("Snapshots", "App1");
             var app = new IISApp { InstanceName = "App1", RootPath = _temp.Path };
 
-            _manager.GetAppsForCleanup(Params(app)).ToList();
+            _manager.GetAppsInfo(Params(app)).ToList();
 
             Assert.AreEqual(snapshot, app.SnapshotPath);
         }
@@ -136,7 +135,7 @@ namespace UnitTests
             var customization = _temp.CreateSubDirectory("Customization", "App1");
             var app = new IISApp { InstanceName = "App1", RootPath = _temp.Path };
 
-            _manager.GetAppsForCleanup(Params(app)).ToList();
+            _manager.GetAppsInfo(Params(app)).ToList();
 
             Assert.AreEqual(customization, app.CustomizationPath);
         }
@@ -147,7 +146,7 @@ namespace UnitTests
             var backup = _temp.CreateSubDirectory("BackUp", "Sites", "App1");
             var app = new IISApp { InstanceName = "App1", RootPath = _temp.Path };
 
-            _manager.GetAppsForCleanup(Params(app)).ToList();
+            _manager.GetAppsInfo(Params(app)).ToList();
 
             Assert.AreEqual(backup, app.BackupPath);
         }
@@ -158,7 +157,7 @@ namespace UnitTests
             var snapshot = _temp.CreateSubDirectory("Snapshots", "Orphan");
             var parameters = Params(new IISApp { InstanceName = "Existing", RootPath = _temp.Path });
 
-            var result = _manager.GetAppsForCleanup(parameters).ToList();
+            var result = _manager.GetAppsInfo(parameters).ToList();
 
             var orphan = result.Single(a => a.InstanceName == "Orphan");
             Assert.AreEqual(snapshot, orphan.SnapshotPath);
@@ -173,7 +172,7 @@ namespace UnitTests
             var folder = _temp.CreateSubDirectory("MYAPP");
             var app = new IISApp { InstanceName = "myapp", RootPath = _temp.Path };
 
-            var result = _manager.GetAppsForCleanup(Params(app)).ToList();
+            var result = _manager.GetAppsInfo(Params(app)).ToList();
 
             Assert.HasCount(1, result);
             Assert.AreEqual(folder, app.Path);
@@ -182,13 +181,13 @@ namespace UnitTests
         [TestMethod]
         public void GetAppsForCleanup_NoApps_ReturnsEmpty()
         {
-            Assert.IsEmpty(_manager.GetAppsForCleanup(Params()));
+            Assert.IsEmpty(_manager.GetAppsInfo(Params()));
         }
 
         [TestMethod]
         public void GetAppsForCleanup_AppsWithEmptyInstanceName_AreNotReturned()
         {
-            var result = _manager.GetAppsForCleanup(Params(new IISApp { InstanceName = string.Empty, RootPath = _temp.Path }));
+            var result = _manager.GetAppsInfo(Params(new IISApp { InstanceName = string.Empty, RootPath = _temp.Path }));
 
             Assert.IsEmpty(result);
         }
@@ -312,7 +311,7 @@ namespace UnitTests
                 BackupPath = CreateFolderWithFile("BackUp", "Sites", "App1"),
             };
 
-            _manager.Cleanup(Params(app));
+            _manager.Cleanup(Params(app), new CleanupParameters());
 
             Assert.IsFalse(Directory.Exists(app.Path));
             Assert.IsFalse(Directory.Exists(app.AspTempFilesPath));
@@ -334,7 +333,7 @@ namespace UnitTests
                 BackupPath = CreateFolderWithFile("BackUp", "Sites", "App1"),
             };
 
-            _manager.Cleanup(OnlyEnabled(app, _ => { }));
+            _manager.Cleanup(Params(app), OnlyEnabled(_ => { }));
 
             Assert.IsTrue(Directory.Exists(app.Path));
             Assert.IsTrue(Directory.Exists(app.AspTempFilesPath));
@@ -354,7 +353,7 @@ namespace UnitTests
                 SnapshotPath = CreateFolderWithFile("Snapshots", "App1"),
             };
 
-            _manager.Cleanup(OnlyEnabled(app, p => p.CleanupFiles = true));
+            _manager.Cleanup(Params(app), OnlyEnabled(p => p.CleanupFiles = true));
 
             Assert.IsFalse(Directory.Exists(app.Path));
             Assert.IsTrue(Directory.Exists(app.SnapshotPath));
@@ -370,7 +369,7 @@ namespace UnitTests
                 SnapshotPath = CreateFolderWithFile("Snapshots", "App1"),
             };
 
-            _manager.Cleanup(OnlyEnabled(app, p => p.CleanupSnapshots = true));
+            _manager.Cleanup(Params(app), OnlyEnabled(p => p.CleanupSnapshots = true));
 
             Assert.IsTrue(Directory.Exists(app.Path));
             Assert.IsFalse(Directory.Exists(app.SnapshotPath));

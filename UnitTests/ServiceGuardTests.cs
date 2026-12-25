@@ -16,13 +16,10 @@ namespace UnitTests
         public void Cleanup_DatabaseCleanupDisabled_DoesNotConnect()
         {
             var progress = new ListProgress();
-            var parameters = new CleanupParameters
-            {
-                CleanupDatabases = false,
-                Apps = new[] { new IISApp { DatabaseName = "Db", DatabaseConnectionString = UnusableConnectionString } },
-            };
+            var parameters = new CleanupParameters { CleanupDatabases = false };
+            var apps = new[] { new IISApp { DatabaseName = "Db", DatabaseConnectionString = UnusableConnectionString } };
 
-            new DatabaseManager(progress).Cleanup(parameters);
+            new DatabaseManager(progress).Cleanup(apps, parameters);
 
             Assert.IsEmpty(progress);
         }
@@ -31,12 +28,9 @@ namespace UnitTests
         public void Cleanup_AppsWithoutDatabase_AreSkipped()
         {
             var progress = new ListProgress();
-            var parameters = new CleanupParameters
-            {
-                Apps = new[] { new IISApp { InstanceName = "A", DatabaseName = string.Empty, DatabaseConnectionString = UnusableConnectionString } },
-            };
+            var apps = new[] { new IISApp { InstanceName = "A", DatabaseName = string.Empty, DatabaseConnectionString = UnusableConnectionString } };
 
-            new DatabaseManager(progress).Cleanup(parameters);
+            new DatabaseManager(progress).Cleanup(apps, new CleanupParameters());
 
             Assert.IsEmpty(progress);
         }
@@ -45,12 +39,9 @@ namespace UnitTests
         public void Cleanup_InvalidConnectionString_ReportsStartAndThrows()
         {
             var progress = new ListProgress();
-            var parameters = new CleanupParameters
-            {
-                Apps = new[] { new IISApp { DatabaseName = "Db", DatabaseConnectionString = UnusableConnectionString } },
-            };
+            var apps = new[] { new IISApp { DatabaseName = "Db", DatabaseConnectionString = UnusableConnectionString } };
 
-            Assert.Throws<ArgumentException>(() => new DatabaseManager(progress).Cleanup(parameters));
+            Assert.Throws<ArgumentException>(() => new DatabaseManager(progress).Cleanup(apps, new CleanupParameters()));
 
             Assert.Contains("Deleting SQL database 1/1: Db", progress.Messages);
             Assert.IsFalse(progress.Any(m => m.StartsWith("Successfully")));
@@ -60,12 +51,9 @@ namespace UnitTests
         public void ResetPassword_AppsWithoutDatabase_AreSkipped()
         {
             var progress = new ListProgress();
-            var parameters = new CleanupParameters
-            {
-                Apps = new[] { new IISApp { InstanceName = "A", DatabaseConnectionString = UnusableConnectionString } },
-            };
+            var apps = new[] { new IISApp { InstanceName = "A", DatabaseConnectionString = UnusableConnectionString } };
 
-            new DatabaseManager(progress).ResetPassword(parameters);
+            new DatabaseManager(progress).ResetPassword(apps);
 
             Assert.IsEmpty(progress);
         }
@@ -73,7 +61,7 @@ namespace UnitTests
         [TestMethod]
         public void ResetPassword_NoApps_DoesNothing()
         {
-            new DatabaseManager().ResetPassword(new CleanupParameters());
+            new DatabaseManager().ResetPassword(Array.Empty<IISApp>());
         }
     }
 
@@ -85,7 +73,7 @@ namespace UnitTests
         {
             var progress = new ListProgress();
 
-            new IISManager(progress).Cleanup(new CleanupParameters { CleanupIISApps = false });
+            new IISManager(progress).Cleanup(Array.Empty<IISApp>(), new CleanupParameters { CleanupIISApps = false });
 
             Assert.IsEmpty(progress);
         }
@@ -93,7 +81,7 @@ namespace UnitTests
         [TestMethod]
         public void Constructor_AcceptsNullProgressHandler()
         {
-            new IISManager(null).Cleanup(new CleanupParameters { CleanupIISApps = false });
+            new IISManager(null).Cleanup(Array.Empty<IISApp>(), new CleanupParameters { CleanupIISApps = false });
         }
     }
 
@@ -104,13 +92,10 @@ namespace UnitTests
         public void Cleanup_RegistryCleanupDisabled_DoesNothing()
         {
             var progress = new ListProgress();
-            var parameters = new CleanupParameters
-            {
-                CleanupRegistry = false,
-                Apps = new[] { new IISApp { InstanceName = "A", RegistryPath = @"SOFTWARE\ACUMATICA ERP\A" } },
-            };
+            var parameters = new CleanupParameters { CleanupRegistry = false };
+            var apps = new[] { new IISApp { InstanceName = "A", RegistryPath = @"SOFTWARE\ACUMATICA ERP\A" } };
 
-            new RegistryManager(progress).Cleanup(parameters);
+            new RegistryManager(progress).Cleanup(apps, parameters);
 
             Assert.IsEmpty(progress);
         }

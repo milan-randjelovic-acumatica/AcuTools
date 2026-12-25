@@ -1,5 +1,6 @@
 namespace AcuTools.Services.Common
 {
+    /// <summary>The kinds of data a cleanup deletes. The apps to clean are passed to the cleanup methods separately.</summary>
     public class CleanupParameters
     {
         public bool CleanupIISApps { get; set; } = true;
@@ -10,7 +11,5 @@ namespace AcuTools.Services.Common
         public bool CleanupSnapshots { get; set; } = true;
         public bool CleanupCustomizations { get; set; } = true;
         public bool CleanupBackups { get; set; } = true;
-        public IEnumerable<IISApp> Apps { get; set; } = new List<IISApp>();
-        public List<string> FileSystemRootPaths => Apps.Select(x => x.RootPath).Distinct().ToList();
     }
 }

@@ -1,11 +1,12 @@
-using AcuTools.Models;
 
 namespace AcuTools.Services.Common
 {
     public interface ICleanupService : IUtilityService
     {
         IEnumerable<IISApp> GetAllApps();
-        IEnumerable<IISApp> GetAppsForCleanup(CleanupParameters cleanupParameters);
-        void Cleanup(CleanupParameters cleanupParameters, CancellationToken cancellationToken = default);
+        /// <summary>
+        /// Cleans up <paramref name="apps"/>, doing only what is enabled in <paramref name="cleanupParameters"/>.
+        /// </summary>
+        void Cleanup(IEnumerable<IISApp> apps, CleanupParameters cleanupParameters, CancellationToken cancellationToken = default);
     }
 }

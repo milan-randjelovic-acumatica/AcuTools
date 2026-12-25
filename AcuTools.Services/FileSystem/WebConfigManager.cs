@@ -1,4 +1,5 @@
 using AcuTools.Services.Common;
+using Microsoft.Data.SqlClient;
 
 namespace AcuTools.Services.FileSystem
 {
@@ -15,18 +16,76 @@ namespace AcuTools.Services.FileSystem
         {
             _progressHandler = progressHandler;
         }
-
-        public void EnableLegacyUI(CleanupParameters cleanupParameters)
+        
+        /// <summary>
+        /// Returns the apps of <paramref name="existingApps"/> that have a web.config. The database name and the server connection string
+        /// (without the database) are read from the web.config connection string and stored in the app; an unreadable connection string leaves the app unchanged.
+        /// </summary>
+        public IEnumerable<IISApp> GetAppsInfo(IEnumerable<IISApp> existingApps)
         {
-            int i = 1;
-            foreach (var app in cleanupParameters.Apps)
+            var result = new List<IISApp>();
+
+            foreach (var app in existingApps)
             {
                 if (!string.IsNullOrEmpty(app.Path) && Directory.Exists(app.Path))
                 {
                     var webConfigFilePath = Path.Combine(app.Path, Constants.WebConfig);
                     if (File.Exists(webConfigFilePath))
                     {
-                        _progressHandler?.Report($"Enabling Legacy UI {i++}/{cleanupParameters.Apps.Count()} for: {app.InstanceName}");
+                        var connectionString = ReadConnectionString(webConfigFilePath);
+                        if (connectionString != null && !string.IsNullOrEmpty(connectionString.InitialCatalog))
+                        {
+                            app.DatabaseName = connectionString.InitialCatalog ?? app.DatabaseName ?? string.Empty;
+
+                            // The database is appended when connecting, so the stored connection string must not contain it.
+                            connectionString.Remove("Initial Catalog");
+                            app.DatabaseConnectionString = connectionString.ConnectionString ?? app.DatabaseConnectionString ?? string.Empty;
+                        }
+
+                        result.Add(app);
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Reads the connection string named ProjectX, or the first one when there is no such name, from the web.config.
+        /// Returns null when the file has no usable connection string.
+        /// </summary>
+        private SqlConnectionStringBuilder? ReadConnectionString(string webConfigFilePath)
+        {
+            try
+            {
+                var doc = new System.Xml.XmlDocument();
+                doc.Load(webConfigFilePath);
+
+                var entry = doc.SelectSingleNode("//connectionStrings/add[@name='ProjectX']")
+                    ?? doc.SelectSingleNode("//connectionStrings/add[@connectionString]");
+                var value = entry?.Attributes?["connectionString"]?.Value;
+
+                return string.IsNullOrWhiteSpace(value) ? null : new SqlConnectionStringBuilder(value);
+            }
+            catch (Exception ex) when (ex is System.Xml.XmlException || ex is ArgumentException || ex is IOException)
+            {
+                _progressHandler?.Report($"Could not read the connection string from: {webConfigFilePath}");
+                return null;
+            }
+        }
+
+        /// <summary>Sets EnableLegacyUI to true in the web.config of every app in <paramref name="apps"/>.</summary>
+        public void EnableLegacyUI(IEnumerable<IISApp> apps)
+        {
+            int i = 1;
+            foreach (var app in apps)
+            {
+                if (!string.IsNullOrEmpty(app.Path) && Directory.Exists(app.Path))
+                {
+                    var webConfigFilePath = Path.Combine(app.Path, Constants.WebConfig);
+                    if (File.Exists(webConfigFilePath))
+                    {
+                        _progressHandler?.Report($"Enabling Legacy UI {i++}/{apps.Count()} for: {app.InstanceName}");
 
                         var doc = new System.Xml.XmlDocument();
                         doc.Load(webConfigFilePath);
@@ -56,17 +115,18 @@ namespace AcuTools.Services.FileSystem
             }
         }
 
-        public void EnableModernUISwitch(CleanupParameters cleanupParameters)
+        /// <summary>Sets EnableSiteMapSwitchUI to true in the web.config of every app in <paramref name="apps"/>.</summary>
+        public void EnableModernUISwitch(IEnumerable<IISApp> apps)
         {
             int i = 1;
-            foreach (var app in cleanupParameters.Apps)
+            foreach (var app in apps)
             {
                 if (!string.IsNullOrEmpty(app.Path) && Directory.Exists(app.Path))
                 {
                     var webConfigFilePath = Path.Combine(app.Path, Constants.WebConfig);
                     if (File.Exists(webConfigFilePath))
                     {
-                        _progressHandler?.Report($"Enabling Modern UI switch {i++}/{cleanupParameters.Apps.Count()} for: {app.InstanceName}");
+                        _progressHandler?.Report($"Enabling Modern UI switch {i++}/{apps.Count()} for: {app.InstanceName}");
 
                         var doc = new System.Xml.XmlDocument();
                         doc.Load(webConfigFilePath);
@@ -96,17 +156,18 @@ namespace AcuTools.Services.FileSystem
             }
         }
 
-        public void ExtendSessionTimeout(CleanupParameters cleanupParameters, int newTimeoutInMinutes = 24 * 60)
+        /// <summary>Sets the session timeout to <paramref name="newTimeoutInMinutes"/> in the web.config of every app in <paramref name="apps"/>.</summary>
+        public void ExtendSessionTimeout(IEnumerable<IISApp> apps, int newTimeoutInMinutes = 24 * 60)
         {
             int i = 1;
-            foreach (var app in cleanupParameters.Apps)
+            foreach (var app in apps)
             {
                 if (!string.IsNullOrEmpty(app.Path) && Directory.Exists(app.Path))
                 {
                     var webConfigFilePath = Path.Combine(app.Path, Constants.WebConfig);
                     if (File.Exists(webConfigFilePath))
                     {
-                        _progressHandler?.Report($"Extending session timeout {i++}/{cleanupParameters.Apps.Count()} for: {app.InstanceName}");
+                        _progressHandler?.Report($"Extending session timeout {i++}/{apps.Count()} for: {app.InstanceName}");
                         var doc = new System.Xml.XmlDocument();
                         doc.Load(webConfigFilePath);
                         var sessionStateNode = doc.SelectSingleNode("//sessionState");

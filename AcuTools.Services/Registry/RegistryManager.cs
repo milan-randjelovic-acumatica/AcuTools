@@ -94,16 +94,16 @@ namespace AcuTools.Services.Registry
         }
 
         /// <summary>
-        /// Lists the registry entries as cleanup candidates. An entry matching the instance name of an app in <paramref name="cleanupParameters"/>
+        /// Lists the registry entries as cleanup candidates. An entry matching the instance name of an app in <paramref name="existingApps"/>
         /// updates and reuses that app; any other entry is returned as a new inactive app.
         /// </summary>
-        public IEnumerable<IISApp> GetAppsForCleanup(CleanupParameters cleanupParameters)
+        public IEnumerable<IISApp> GetAppsInfo(IEnumerable<IISApp> existingApps)
         {
             var result = new List<IISApp>();
             var registryEnties = GetAllApps() ?? Enumerable.Empty<IISApp>();
             foreach (var registryEntry in registryEnties)
             {
-                var existingApp = cleanupParameters.Apps.FirstOrDefault(app => app.InstanceName == registryEntry.InstanceName);
+                var existingApp = existingApps.FirstOrDefault(app => app.InstanceName == registryEntry.InstanceName);
                 if (existingApp != null)
                 {
                     existingApp.InstanceName = existingApp.InstanceName != string.Empty ? existingApp.InstanceName : registryEntry.InstanceName;
@@ -134,10 +134,10 @@ namespace AcuTools.Services.Registry
         }
 
         /// <summary>
-        /// Deletes the registry key of every app in <paramref name="cleanupParameters"/> that has a registry path.
-        /// Does nothing unless registry cleanup is enabled.
+        /// Deletes the registry key of every app in <paramref name="apps"/> that has a registry path.
+        /// Does nothing unless registry cleanup is enabled in <paramref name="cleanupParameters"/>.
         /// </summary>
-        public void Cleanup(CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
+        public void Cleanup(IEnumerable<IISApp> apps, CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
         {
             if (!cleanupParameters.CleanupRegistry)
             {
@@ -147,12 +147,12 @@ namespace AcuTools.Services.Registry
             using (var baseKey = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(_path, writable: true))
             {
                 int i = 1;
-                foreach (var app in cleanupParameters.Apps)
+                foreach (var app in apps)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     if (!string.IsNullOrEmpty(app.RegistryPath))
                     {
-                        _progressHandler?.Report($"Deleting registry entry {i++}/{cleanupParameters.Apps.Count()}: {app.RegistryPath}");
+                        _progressHandler?.Report($"Deleting registry entry {i++}/{apps.Count()}: {app.RegistryPath}");
                         var registryPath = app.RegistryPath.Replace('/', '\\').TrimEnd('\\');
                         baseKey?.DeleteSubKeyTree(app.InstanceName, throwOnMissingSubKey: true);
                         _progressHandler?.Report($"Successfully deleted registry entry: {app.RegistryPath}");

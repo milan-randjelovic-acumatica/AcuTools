@@ -29,12 +29,16 @@ namespace AcuTools.Services.FileSystem
             throw new NotImplementedException();
         }
 
-        public IEnumerable<IISApp> GetAppsForCleanup(CleanupParameters cleanupParameters)
+        /// <summary>
+        /// Lists the folders found under the root paths of <paramref name="existingApps"/> as cleanup candidates. A folder matching the instance name
+        /// of an app in <paramref name="existingApps"/> updates and reuses that app; any other folder is returned as a new inactive app.
+        /// </summary>
+        public IEnumerable<IISApp> GetAppsInfo(IEnumerable<IISApp> existingApps)
         {
             var result = new Dictionary<string, IISApp>(StringComparer.OrdinalIgnoreCase);
 
             // Pre-populate dictionary with existing apps for O(1) lookups
-            foreach (var app in cleanupParameters.Apps)
+            foreach (var app in existingApps)
             {
                 if (!string.IsNullOrEmpty(app.InstanceName) && !result.ContainsKey(app.InstanceName))
                 {
@@ -42,7 +46,7 @@ namespace AcuTools.Services.FileSystem
                 }
             }
 
-            foreach (var rootFolder in cleanupParameters.FileSystemRootPaths)
+            foreach (var rootFolder in existingApps.Select(x => x.RootPath).Distinct().ToList())
             {
                 var normalizedRootFolder = rootFolder.NormalizePath();
                 var paths = Directory.GetDirectories(rootFolder).ExcludeStandardFolders();
@@ -156,43 +160,47 @@ namespace AcuTools.Services.FileSystem
             }
         }
 
-        public void Cleanup(CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
+        /// <summary>
+        /// Deletes the folders of <paramref name="apps"/> for each folder type that is enabled in <paramref name="cleanupParameters"/>.
+        /// </summary>
+        public void Cleanup(IEnumerable<IISApp> apps, CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
         {
             if (cleanupParameters.CleanupFiles)
             {
-                CleanupAppFolders(cleanupParameters, cancellationToken);
+                CleanupAppFolders(apps, cancellationToken);
             }
 
             if (cleanupParameters.CleanupAspTemp)
             {
-                CleanupAspTempFolders(cleanupParameters, cancellationToken);
+                CleanupAspTempFolders(apps, cancellationToken);
             }
 
             if (cleanupParameters.CleanupSnapshots)
             {
-                CleanupSnapshotFolders(cleanupParameters, cancellationToken);
+                CleanupSnapshotFolders(apps, cancellationToken);
             }
 
             if (cleanupParameters.CleanupCustomizations)
             {
-                CleanupCustomizationFolders(cleanupParameters, cancellationToken);
+                CleanupCustomizationFolders(apps, cancellationToken);
             }
 
             if (cleanupParameters.CleanupBackups)
             {
-                CleanupBackupFolders(cleanupParameters, cancellationToken);
+                CleanupBackupFolders(apps, cancellationToken);
             }
         }
 
-        public void CleanupAppFolders(CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
+        /// <summary>Deletes the application folder of every app in <paramref name="apps"/>.</summary>
+        public void CleanupAppFolders(IEnumerable<IISApp> apps, CancellationToken cancellationToken = default)
         {
             int i = 1;
-            foreach (var app in cleanupParameters.Apps)
+            foreach (var app in apps)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!string.IsNullOrEmpty(app.Path) && Directory.Exists(app.Path))
                 {
-                    _progressHandler?.Report($"Cleaning folders {i++}/{cleanupParameters.Apps.Count()}: {app.Path}");
+                    _progressHandler?.Report($"Cleaning folders {i++}/{apps.Count()}: {app.Path}");
                     PrepareDirectoryForDeletion(app.Path);
                     Directory.Delete(app.Path, true);
                     _progressHandler?.Report($"Successfully deleted folder: {app.Path}");
@@ -200,15 +208,16 @@ namespace AcuTools.Services.FileSystem
             }
         }
 
-        public void CleanupAspTempFolders(CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
+        /// <summary>Deletes the ASP.NET temporary files folder of every app in <paramref name="apps"/>.</summary>
+        public void CleanupAspTempFolders(IEnumerable<IISApp> apps, CancellationToken cancellationToken = default)
         {
             int i = 1;
-            foreach (var app in cleanupParameters.Apps)
+            foreach (var app in apps)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!string.IsNullOrEmpty(app.AspTempFilesPath) && Directory.Exists(app.AspTempFilesPath))
                 {
-                    _progressHandler?.Report($"Deleting ASP temp files: {i++}/{cleanupParameters.Apps.Count()} {app.AspTempFilesPath}");
+                    _progressHandler?.Report($"Deleting ASP temp files: {i++}/{apps.Count()} {app.AspTempFilesPath}");
                     PrepareDirectoryForDeletion(app.AspTempFilesPath);
                     Directory.Delete(app.AspTempFilesPath, true);
                     _progressHandler?.Report($"Successfully deleted ASP temp files: {app.AspTempFilesPath}");
@@ -216,15 +225,16 @@ namespace AcuTools.Services.FileSystem
             }
         }
 
-        public void CleanupSnapshotFolders(CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
+        /// <summary>Deletes the snapshot folder of every app in <paramref name="apps"/>.</summary>
+        public void CleanupSnapshotFolders(IEnumerable<IISApp> apps, CancellationToken cancellationToken = default)
         {
             int i = 1;
-            foreach (var app in cleanupParameters.Apps)
+            foreach (var app in apps)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!string.IsNullOrEmpty(app.SnapshotPath) && Directory.Exists(app.SnapshotPath))
                 {
-                    _progressHandler?.Report($"Deleting snapshot files: {i++}/{cleanupParameters.Apps.Count()} {app.SnapshotPath}");
+                    _progressHandler?.Report($"Deleting snapshot files: {i++}/{apps.Count()} {app.SnapshotPath}");
                     PrepareDirectoryForDeletion(app.SnapshotPath);
                     Directory.Delete(app.SnapshotPath, true);
                     _progressHandler?.Report($"Successfully deleted snapshot files: {app.SnapshotPath}");
@@ -232,15 +242,16 @@ namespace AcuTools.Services.FileSystem
             }
         }
 
-        public void CleanupCustomizationFolders(CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
+        /// <summary>Deletes the customization folder of every app in <paramref name="apps"/>.</summary>
+        public void CleanupCustomizationFolders(IEnumerable<IISApp> apps, CancellationToken cancellationToken = default)
         {
             int i = 1;
-            foreach (var app in cleanupParameters.Apps)
+            foreach (var app in apps)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!string.IsNullOrEmpty(app.CustomizationPath) && Directory.Exists(app.CustomizationPath))
                 {
-                    _progressHandler?.Report($"Deleting customization files: {i++}/{cleanupParameters.Apps.Count()} {app.CustomizationPath}");
+                    _progressHandler?.Report($"Deleting customization files: {i++}/{apps.Count()} {app.CustomizationPath}");
                     PrepareDirectoryForDeletion(app.CustomizationPath);
                     Directory.Delete(app.CustomizationPath, true);
                     _progressHandler?.Report($"Successfully deleted customization files: {app.CustomizationPath}");
@@ -248,15 +259,16 @@ namespace AcuTools.Services.FileSystem
             }
         }
 
-        public void CleanupBackupFolders(CleanupParameters cleanupParameters, CancellationToken cancellationToken = default)
+        /// <summary>Deletes the backup folder of every app in <paramref name="apps"/>.</summary>
+        public void CleanupBackupFolders(IEnumerable<IISApp> apps, CancellationToken cancellationToken = default)
         {
             int i = 1;
-            foreach (var app in cleanupParameters.Apps)
+            foreach (var app in apps)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!string.IsNullOrEmpty(app.BackupPath) && Directory.Exists(app.BackupPath))
                 {
-                    _progressHandler?.Report($"Deleting backup files: {i++}/{cleanupParameters.Apps.Count()} {app.BackupPath}");
+                    _progressHandler?.Report($"Deleting backup files: {i++}/{apps.Count()} {app.BackupPath}");
                     PrepareDirectoryForDeletion(app.BackupPath);
                     Directory.Delete(app.BackupPath, true);
                     _progressHandler?.Report($"Successfully deleted backup files: {app.BackupPath}");

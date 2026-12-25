@@ -30,7 +30,7 @@ namespace UnitTests
             return new IISApp { InstanceName = name, Path = folder };
         }
 
-        private static CleanupParameters Params(params IISApp[] apps) => new CleanupParameters { Apps = apps };
+        private static IISApp[] Params(params IISApp[] apps) => apps;
 
         private static string? GetSetting(IISApp app, string key) =>
             XDocument.Load(Path.Combine(app.Path, Constants.WebConfig))
@@ -43,6 +43,52 @@ namespace UnitTests
                 .Descendants("sessionState").Single().Attribute("timeout")?.Value;
 
         private const string WithoutSettings = "<configuration><appSettings /></configuration>";
+
+        [TestMethod]
+        public void GetAppsForCleanup_ConnectionString_UpdatesDatabaseNameAndServerConnectionString()
+        {
+            var app = CreateApp("App", "<configuration><connectionStrings><add name=\"ProjectX\" connectionString=\"Data Source=(localdb)\\MSSQLLocalDB;Initial Catalog=AppDb;Integrated Security=True\" /></connectionStrings></configuration>");
+
+            var result = _manager.GetAppsInfo(Params(app)).ToList();
+
+            Assert.AreSame(app, result.Single());
+            Assert.AreEqual("AppDb", app.DatabaseName);
+            Assert.DoesNotContain("Initial Catalog", app.DatabaseConnectionString);
+            Assert.Contains("(localdb)\\MSSQLLocalDB", app.DatabaseConnectionString);
+        }
+
+        [TestMethod]
+        public void GetAppsForCleanup_NoConnectionString_ReturnsAppUnchanged()
+        {
+            var app = CreateApp("App", WithoutSettings);
+            app.DatabaseName = "Existing";
+
+            var result = _manager.GetAppsInfo(Params(app)).ToList();
+
+            Assert.AreSame(app, result.Single());
+            Assert.AreEqual("Existing", app.DatabaseName);
+        }
+
+        [TestMethod]
+        public void GetAppsForCleanup_InvalidConnectionString_ReportsAndKeepsApp()
+        {
+            var app = CreateApp("App", "<configuration><connectionStrings><add name=\"ProjectX\" connectionString=\"not a connection string\" /></connectionStrings></configuration>");
+
+            var result = _manager.GetAppsInfo(Params(app)).ToList();
+
+            Assert.AreSame(app, result.Single());
+            Assert.AreEqual(string.Empty, app.DatabaseName);
+            Assert.HasCount(1, _progress.Messages);
+        }
+
+        [TestMethod]
+        public void GetAppsForCleanup_AppsWithoutWebConfig_AreNotReturned()
+        {
+            var withoutFile = new IISApp { InstanceName = "A", Path = _temp.CreateSubDirectory("A") };
+            var withoutPath = new IISApp { InstanceName = "B" };
+
+            Assert.IsEmpty(_manager.GetAppsInfo(Params(withoutFile, withoutPath)));
+        }
 
         [TestMethod]
         public void EnableLegacyUI_KeyMissing_AddsKeyWithTrue()
