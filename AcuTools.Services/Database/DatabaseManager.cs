@@ -193,7 +193,7 @@ namespace AcuTools.Services.Database
                     {
                         connection.Open();
                         var command = new SqlCommand(
-                            $"update PreferencesSecurity set PasswordMinLength = 3, PasswordComplexity = 0, PasswordSecurityType = 0;" +
+                            $"update PreferencesSecurity set PasswordMinLength = 3, PasswordComplexity = 0;" +
                             $"update users set password = '{newPassword}', PasswordChangeOnNextLogin =0, Guest = 0, FailedPasswordAttemptCount = 0, PasswordNeverExpires = 1,LockedOutDate=NULL,LastLockedOutDate=NULL,FailedPasswordAnswerAttemptCount=0,FailedPasswordAttemptWindowStart=NULL,PasswordRecoveryExpirationDate=NULL,IsApproved = 1 where source = 0;" +
                             $"UPDATE AUSchedule SET IsActive =  0;" +
                             $"update PushNotificationsHook set Active = 0", connection);
